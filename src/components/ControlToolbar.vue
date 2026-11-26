@@ -58,6 +58,8 @@ import { clientModifierNames, MAGIC_KEY_CODES, magicKeyLabel, sanitizeMagicKey, 
 import { USB_GAMEPAD_UI_ENABLED } from '@/lib/ui-features'
 import { dismissControlOverlays } from '@/lib/overlay-target'
 import { anchoredProblem, problemAnchors } from '@/lib/console-problem-anchor'
+import { appliedFrameCropNotice, displayedCropEdges, savedFrameCropNotice, type FrameCropNotice } from '@/lib/frame-crop-notice'
+import { sameFrameArea, type FrameArea } from '@/lib/frame-area'
 import type { ConsoleProblemAnchor } from '@/lib/console-problems'
 import { resolveConsoleSubtitle } from '@/lib/console-title'
 import { isKeyboardActionToolbarIcon, isRootOnlyToolbarIcon, isToolbarIconId, normalizeToolbarIcons, setToolbarIconPlacement, toolbarIconCollectable, toolbarIconHidden, toolbarIconPlacement, toolbarIconRemoved } from '@/lib/toolbar-icons'
@@ -120,6 +122,7 @@ import KeyboardControlPopover from './KeyboardControlPopover.vue'
 import KeyboardTextWindow from './KeyboardTextWindow.vue'
 import KeyboardChordIcon from './KeyboardChordIcon'
 import GamepadPopover from './GamepadPopover.vue'
+import { Pencil as CalibrationMark } from '@/icons'
 import MouseSettingsPopover from './MouseSettingsPopover.vue'
 import PowerControlPopover from './PowerControlPopover.vue'
 import NotificationCenterPopover from './NotificationCenterPopover.vue'
@@ -128,6 +131,9 @@ import HddActivityIndicator from './HddActivityIndicator.vue'
 import AudioPopover from './AudioPopover.vue'
 import CameraPopover from './CameraPopover.vue'
 import ConsoleProblemPopover from './ConsoleProblemPopover.vue'
+import AnchoredToolbarPopover from './AnchoredToolbarPopover.vue'
+import FrameCalibration from './FrameCalibration.vue'
+import FrameCropNoticeContent from './FrameCropNoticeContent.vue'
 import { cameraShare } from '@/lib/camera-share'
 import MediaTransferIndicator from './MediaTransferIndicator.vue'
 import type { MediaTransferState } from '@/lib/media-transfer'
@@ -154,6 +160,7 @@ const props = defineProps<{
   videoFit: VideoFit
   videoRotation: VideoRotation
   status: OneKVMStatus | null
+  displayedCrop: FrameArea | null
   msdStatus: MSDStatus | null
   browserIsoProgress?: BrowserISOProgress | null
   mediaTransfer: MediaTransferState
@@ -171,6 +178,58 @@ const props = defineProps<{
   deviceShortcuts: KeyboardShortcut[]
   concealLauncher?: boolean
 }>()
+
+const configuredCrop = computed(() => props.status?.hid.active_area)
+const areaAdjusted = computed(() => Boolean(props.displayedCrop))
+const calibrating = ref(false)
+const cropNotice = shallowRef<FrameCropNotice | null>(null)
+const restoringCrop = ref(false)
+const cropRestoreFailed = ref(false)
+const cropEdges = computed(() => {
+  const area = props.displayedCrop
+  return appliedFrameCropNotice(cropNotice.value, configuredCrop.value, area)
+    ? displayedCropEdges(area, props.videoRotation)
+    : null
+})
+const cropEdgeMessage = computed(() => {
+  switch (cropEdges.value) {
+    case 'left': return t('mouse.autoCropLeft', 'The black bar on the left is hidden.')
+    case 'right': return t('mouse.autoCropRight', 'The black bar on the right is hidden.')
+    case 'top': return t('mouse.autoCropTop', 'The black bar at the top is hidden.')
+    case 'bottom': return t('mouse.autoCropBottom', 'The black bar at the bottom is hidden.')
+    case 'leftRight': return t('mouse.autoCropLeftRight', 'The black bars on the left and right are hidden.')
+    case 'topBottom': return t('mouse.autoCropTopBottom', 'The black bars at the top and bottom are hidden.')
+    default: return ''
+  }
+})
+
+function dismissCropNotice() {
+  if (cropNotice.value) cropNotice.value = { ...cropNotice.value, dismissed: true }
+}
+
+function finishFrameCalibration(area: FrameArea | null, automatic: boolean) {
+  cropRestoreFailed.value = false
+  cropNotice.value = savedFrameCropNotice(cropNotice.value, area, automatic)
+}
+
+async function restoreFullFrame() {
+  if (restoringCrop.value) return
+  restoringCrop.value = true
+  cropRestoreFailed.value = false
+  try {
+    await api.saveActiveArea(null)
+    finishFrameCalibration(null, false)
+  } catch {
+    cropRestoreFailed.value = true
+  } finally {
+    restoringCrop.value = false
+  }
+}
+
+watch(configuredCrop, (next, previous) => {
+  const notice = cropNotice.value
+  if (notice && sameFrameArea(notice.area, previous) && !sameFrameArea(notice.area, next)) cropNotice.value = null
+})
 
 const emit = defineEmits<{
   settings: []
@@ -541,7 +600,7 @@ function persistLauncherPos() {
 const keyboardTextWindowOpen = ref(false)
 const keyboardTextWindow = useTemplateRef<InstanceType<typeof KeyboardTextWindow>>('keyboardTextWindow')
 function emitToolbarOverlay() {
-  emit('overlay', openMenu.value !== null || launcherMenuOpen.value || toolbox.menuOpen || collectionMenuOpen.value || pinnedOverflowOpen.value || keyboardTextWindowOpen.value || Boolean(folderOpen.value) || folderEditorOpen.value || itemDrag.dragging.value || toolbarContext.show.value)
+  emit('overlay', calibrating.value || openMenu.value !== null || launcherMenuOpen.value || toolbox.menuOpen || collectionMenuOpen.value || pinnedOverflowOpen.value || keyboardTextWindowOpen.value || Boolean(folderOpen.value) || folderEditorOpen.value || itemDrag.dragging.value || toolbarContext.show.value)
 }
 function onKeyboardTextWindow(open: boolean) {
   if (open) { setLauncherMenuOpen(false); folderOpen.value = '' }
@@ -557,6 +616,7 @@ function setLauncherMenuOpen(open: boolean) {
     edgeHidden.value = false
     clearToolbarHideTimer()
   } else {
+    if (cropEdges.value && toolbarIconShown('display')) dismissCropNotice()
     void nextTick().then(() => {
       refreshHideEdge()
       armToolbarHide()
@@ -612,7 +672,12 @@ function onLauncherWindowPointerDown(event: PointerEvent) {
 }
 
 function onLauncherWindowKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !launcherMenuOpen.value || openMenu.value || collectionMenuOpen.value || toolbox.menuOpen || pinnedOverflowOpen.value || folderOpen.value || folderEditorOpen.value) return
+  if (event.key !== 'Escape') return
+  if (cropPopoverShown.value) {
+    dismissCropNotice()
+    return
+  }
+  if (!launcherMenuOpen.value || openMenu.value || collectionMenuOpen.value || toolbox.menuOpen || pinnedOverflowOpen.value || folderOpen.value || folderEditorOpen.value) return
   setLauncherMenuOpen(false)
 }
 
@@ -697,6 +762,9 @@ function refreshHideEdge() {
 const problemPopoverShown = computed(() => Boolean(anchoredProblem.value)
   && openMenu.value === null && !collectionMenuOpen.value && !pinnedOverflowOpen.value
   && !folderOpen.value && !toolbarContext.show.value)
+const cropPopoverShown = computed(() => Boolean(cropEdges.value) && !calibrating.value && !props.pipActive &&
+  toolbarIconShown('display') && (!toolbarLauncher.value || launcherMenuOpen.value) &&
+  openMenu.value === null && !collectionMenuOpen.value && !pinnedOverflowOpen.value && !folderOpen.value && !toolbarContext.show.value && !toolbox.menuOpen)
 
 function armToolbarHide() {
   clearToolbarHideTimer()
@@ -710,6 +778,7 @@ function armToolbarHide() {
     || collectionMenuOpen.value || pinnedOverflowOpen.value || folderOpen.value || folderEditorOpen.value || itemDrag.dragging.value || toolbarContext.show.value
     || launcherMenuOpen.value
     || problemPopoverShown.value
+    || cropPopoverShown.value
     || pointerOnToolbarChrome.value
     || performanceDock.dragging.value
     || toolbarDragging.value
@@ -729,6 +798,7 @@ function armToolbarHide() {
       || collectionMenuOpen.value || pinnedOverflowOpen.value || folderOpen.value || folderEditorOpen.value || itemDrag.dragging.value || toolbarContext.show.value
       || launcherMenuOpen.value
       || problemPopoverShown.value
+      || cropPopoverShown.value
       || pointerOnToolbarChrome.value
       || performanceDock.dragging.value
       || toolbarDragging.value
@@ -1653,6 +1723,7 @@ function selectPower(key: string | number) {
 
 function updateMenu(name: MenuName, visible: boolean) {
   if (visible) {
+    if (cropPopoverShown.value) dismissCropNotice()
     openMenu.value = name
     // Mobile controls use independent sheets, so their collection can close.
     if (toolbarLauncher.value && !toolbarIconShown(name)) { collectionMenuOpen.value = false; folderOpen.value = '' }
@@ -1671,6 +1742,28 @@ function problemTarget(anchor: ConsoleProblemAnchor) {
 }
 
 watch(problemPopoverShown, () => armToolbarHide())
+watch(cropPopoverShown, () => armToolbarHide())
+watch(() => cropEdges.value && !calibrating.value && !props.pipActive, (ready) => {
+  if (ready && toolbarLauncher.value && toolbarIconShown('display')) setLauncherMenuOpen(true)
+})
+watch(cropEdges, (edges, previous) => {
+  if (!edges && previous && !props.displayedCrop) dismissCropNotice()
+})
+
+function cropTarget() {
+  return trayEl.value?.querySelector<HTMLElement>('[data-toolbar-item="display"] .screen-device-indicator') ?? null
+}
+
+function openFrameCalibration() {
+  dismissCropNotice()
+  calibrating.value = true
+  dismissOverlays()
+}
+
+function closeFrameCalibration() {
+  calibrating.value = false
+  emitToolbarOverlay()
+}
 
 function onTrackpadToggle(open: boolean) {
   emit('update:trackpad', open)
@@ -1899,13 +1992,19 @@ onBeforeUnmount(() => {
               :data-state="screenState"
               :aria-label="deviceStateLabel(t('screen.title', 'Screen'), screenState)"
             >
-              <template #icon><Monitor /></template>
+              <template #icon><span class="calibration-icon"><Monitor /><span v-if="areaAdjusted" class="calibration-mark" role="img" :aria-label="t('mouse.cropActive', 'Screen cropped')" :title="t('mouse.cropActive', 'Screen cropped')"><CalibrationMark :size="9" /></span></span></template>
               <span class="device-led" />
               <span class="toolbar-action-label">{{ t('screen.title', 'Screen') }}</span>
             </n-button>
           </template>
           {{ deviceStateLabel(t('screen.title', 'Screen'), screenState) }}
         </n-tooltip>
+        <template #crop>
+          <FrameCropNoticeContent v-if="cropEdges" :edges="cropEdgeMessage" :absolute="mouseMode !== 'relative'"
+            :restoring="restoringCrop" :restore-failed="cropRestoreFailed" @restore="restoreFullFrame"
+            @adjust="openFrameCalibration" @dismiss="dismissCropNotice" />
+          <n-button v-else-if="configuredCrop" size="small" @click="openFrameCalibration">{{ t('mouse.adjustCrop', 'Adjust or restore full frame') }}</n-button>
+        </template>
       </DisplaySettingsPopover>
       </ToolbarIconSlot>
 
@@ -1931,6 +2030,7 @@ onBeforeUnmount(() => {
         @update:mouse-report-rate="emit('update:mouseReportRate', $event)"
         @update:hide-local-cursor="emit('update:hideLocalCursor', $event)"
         @update:trackpad="onTrackpadToggle"
+        @calibrate="openFrameCalibration"
       >
         <n-tooltip :disabled="!toolbarIconShown('mouse') || toolbarLauncher || openMenu === 'mouse'">
           <template #trigger>
@@ -1942,7 +2042,7 @@ onBeforeUnmount(() => {
               :aria-label="deviceStateLabel(t('mouse.title', 'Mouse'), inputState)"
               :disabled="pipActive"
             >
-              <template #icon><MousePointer2 /></template>
+              <template #icon><span class="calibration-icon"><MousePointer2 /><span v-if="areaAdjusted && mouseMode !== 'relative'" class="calibration-mark" role="img" :aria-label="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')" :title="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')"><CalibrationMark :size="9" /></span></span></template>
               <span ref="mouseLed" class="device-led" />
               <span class="toolbar-action-label">{{ t('mouse.title', 'Mouse') }}</span>
             </n-button>
@@ -2540,6 +2640,12 @@ onBeforeUnmount(() => {
     :target="problemTarget"
     :placement="menuPlacement"
   />
+  <AnchoredToolbarPopover :show="cropPopoverShown" :target="cropTarget" :placement="menuPlacement" :z-index="1720">
+    <FrameCropNoticeContent v-if="cropEdges" :edges="cropEdgeMessage" :absolute="mouseMode !== 'relative'"
+      :restoring="restoringCrop" :restore-failed="cropRestoreFailed" @restore="restoreFullFrame"
+      @adjust="openFrameCalibration" @dismiss="dismissCropNotice" />
+  </AnchoredToolbarPopover>
+  <FrameCalibration v-if="calibrating" :current="configuredCrop" @saved="finishFrameCalibration" @close="closeFrameCalibration" />
   <ToolbarFolderDialog :show="folderEditorOpen" :folder="editingFolder" :options="folderOptions" :saving="toolbarLayout.saving.value" @update:show="folderEditorOpen = $event" @save="saveFolder" />
   <KeyboardTextWindow
     ref="keyboardTextWindow"
@@ -2581,3 +2687,8 @@ onBeforeUnmount(() => {
     />
   </Teleport>
 </template>
+
+<style scoped>
+.calibration-icon { display: inline-flex; position: relative; }
+.calibration-mark { position: absolute; top: -4px; right: -6px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; color: var(--n-color, white); background: var(--n-text-color, #333); pointer-events: none; }
+</style>

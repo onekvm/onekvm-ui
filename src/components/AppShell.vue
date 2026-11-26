@@ -36,6 +36,7 @@ import {
   settingsAppActive,
 } from '@/lib/settings-nav'
 import { storedHideLocalCursor } from '@/lib/console-pointer'
+import type { FrameArea } from '@/lib/frame-area'
 import { sanitizeMagicKey } from '@/lib/keyboard-magic'
 import { resolveConsoleTitle } from '@/lib/console-title'
 import { consumeConsoleBack, lockConsoleHistory } from '@/lib/history-lock'
@@ -166,6 +167,7 @@ const {
 const trackpadOpen = ref(false)
 const hideLocalCursor = ref(storedHideLocalCursor(localStorage.getItem(HIDE_LOCAL_CURSOR_KEY)))
 const status = ref<OneKVMStatus | null>(null)
+const displayedCrop = shallowRef<FrameArea | null>(null)
 watch(() => status.value?.identity?.message_placement, setMessagePlacement, { immediate: true })
 const msdStatus = ref<MSDStatus | null>(null)
 const browserISOProgress = shallowRef<BrowserISOProgress | null>(null)
@@ -680,6 +682,7 @@ onBeforeUnmount(() => {
           :video-fit="videoFit"
           :video-rotation="videoRotation"
           :status="status"
+          :displayed-crop="displayedCrop"
           :msd-status="msdStatus"
           :browser-iso-progress="browserISOProgress"
           :media-transfer="mediaTransfer"
@@ -728,6 +731,7 @@ onBeforeUnmount(() => {
           :state="state"
           :signal-connected="status?.video.hdmi_connected ?? null"
           :hdmi-error="status?.video.hdmi_error ?? ''"
+          :active-area="status?.hid.active_area"
           :input-width="status?.video.input_width ?? 0"
           :input-height="status?.video.input_height ?? 0"
           :server-unavailable="serverUnavailable"
@@ -746,6 +750,7 @@ onBeforeUnmount(() => {
           :usb-connected="Boolean(status?.hid.connected)"
           :connection-animation="Boolean(status) && status?.identity?.connection_animation !== false"
           @metadata="setMetadata"
+          @displayed-crop="displayedCrop = $event"
           @canvas-size="setCanvasSize"
           @fps="videoFps = $event"
           @bitrate="videoBitrate = $event"
@@ -769,6 +774,7 @@ onBeforeUnmount(() => {
           :color-range="state.videoMode !== 'mjpeg' || status?.video.actual_codec === 'mjpeg' ? status?.video.color_range : undefined"
           :transport="state.videoMode"
           :webrtc-connection="webrtcConnection"
+          :active-area="status?.hid.active_area"
           :input-width="status?.video.input_width ?? 0"
           :input-height="status?.video.input_height ?? 0"
           :capture-latency-us="status?.video.capture_latency_us ?? 0"

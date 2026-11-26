@@ -1,3 +1,4 @@
+import type { FrameArea } from '@/lib/frame-area'
 import { createExtensionQuery, extensionRequestChange } from '../lib/extension-query.ts'
 import type { WifiApNetwork } from '../lib/wifi-ap-network'
 import { resolveServiceURL, serviceBaseUrl, serviceURL, serviceWebSocketURL } from './service-url.ts'
@@ -733,6 +734,8 @@ export interface OneKVMStatus {
     available: boolean
     connected: boolean
     gamepad?: boolean
+    ipad_pointer?: boolean
+    active_area?: FrameArea | null
     macro_generation?: number
     macro_owner?: string | null
     write_stalled?: boolean
@@ -1968,6 +1971,9 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(config),
     }),
+  saveActiveArea: (area: FrameArea | null) => request<FrameArea | null>('/api/config/input/active-area', {
+    method: 'PUT', body: JSON.stringify(area),
+  }),
   getInputConfig: () => request<InputConfig>('/api/config/input', { cache: 'no-store' }),
   saveInputConfig: (input: InputConfig) =>
     request<InputConfig>('/api/config/input', {

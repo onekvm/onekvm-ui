@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Mouse } from '@/icons'
 
-import type { OneKVMStatus } from '@/api/client'
+import { api, type OneKVMStatus } from '@/api/client'
 import { type MouseMode } from '@/composables/useMouse'
 import { mouseModesFor, primaryTouchDevice } from '@/lib/touchscreen'
 import { useOverlayMount } from '@/composables/useOverlayMount'
@@ -30,11 +30,21 @@ const emit = defineEmits<{
   'update:mouseReportRate': [rate: number]
   'update:hideLocalCursor': [hidden: boolean]
   'update:trackpad': [open: boolean]
+  calibrate: []
 }>()
 
 const overlayTo = useOverlayMount()
 const popoverOpen = ref(false)
 const menuOpen = ref(false)
+const savingIpad = ref(false)
+const ipadError = ref(false)
+async function setIpadPointer(enabled: boolean) {
+  savingIpad.value = true
+  ipadError.value = false
+  try { await api.patchConfig('input.mouse.ipad_pointer', String(enabled)) }
+  catch { ipadError.value = true }
+  finally { savingIpad.value = false }
+}
 
 const mouseModeLabels = computed<Record<MouseMode, string>>(() => ({
   absolute: t('mouse.absolute', 'Absolute'),
@@ -174,11 +184,20 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             @update:show="menuOpen = $event"
           />
         </div>
+        <div v-if="hid?.ipad_pointer !== undefined">
+          <span>{{ t('mouse.ipadPointer', 'iPad pointer compatibility') }}</span>
+          <n-switch :value="hid.ipad_pointer" :loading="savingIpad" @update:value="setIpadPointer" />
+        </div>
+        <p v-if="ipadError" role="alert">{{ t('mouse.ipadSaveFailed', 'Could not save iPad pointer settings.') }}</p>
+        <n-button v-if="hid && 'active_area' in hid" size="small" @click="emit('calibrate')">{{ t('mouse.calibrate', 'Calibrate active area') }}</n-button>
         <p v-if="touchDevice && mouseMode === 'relative'" class="mouse-touch-hint">
           {{ t('mouse.touchpadGestures', 'Tap to left-click, long-press to right-click, slide two fingers up or down to scroll. Long-press then slide, or hold a floating button and slide, to drag. Drag the handle to move the buttons.') }}
         </p>
-        <p v-if="mouseMode === 'touchscreen'" class="mouse-touch-hint">
-          {{ t('mouse.touchscreenHint', 'Up to 10 fingers. macOS does not support touchscreens; use Absolute mode there.') }}
+        <p v-if="mouseMode === 'touchscreen' && hid?.ipad_pointer" class="mouse-touch-hint">
+          {{ t('mouse.ipadTouchHint', 'Use one finger to point and click on the iPad.') }}
+        </p>
+        <p v-else-if="mouseMode === 'touchscreen'" class="mouse-touch-hint">
+          {{ t('mouse.touchscreenHint', 'Up to 10 fingers. If the controlled device ignores touch, use Absolute mode for single-finger mouse input.') }}
         </p>
         <div>
           <span>{{ t('settings.mouse.scroll', 'Scroll interval') }}</span>

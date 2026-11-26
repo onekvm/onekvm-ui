@@ -1,3 +1,4 @@
+import type { FrameArea } from '@/lib/frame-area'
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 
 import { sendRelativeMotion } from '@/lib/hid-mouse'
@@ -24,6 +25,8 @@ export function useMouse(
   surface?: Readonly<Ref<HTMLElement | null>>,
   enabled?: Readonly<Ref<boolean>>,
   rotation?: Readonly<Ref<VideoRotation>>,
+  picture?: Readonly<Ref<HTMLElement | null>>,
+  crop?: Readonly<Ref<FrameArea | null>>,
 ) {
   let buttons = 0
   // Buttons held down on the floating Left/Right buttons.
@@ -36,6 +39,7 @@ export function useMouse(
   let absoluteY = 0x4000
   let lastScroll = 0
   let activeTouchId: number | null = null
+  let mousePointerId: number | null = null
   let lastClientX = 0
   let lastClientY = 0
   let removeListeners = () => undefined
@@ -53,21 +57,21 @@ export function useMouse(
   const absolute = () => mode.value !== 'relative'
 
   const sourceSize = (element: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement) => ({
-    sourceWidth: element instanceof HTMLVideoElement
+    sourceWidth: crop?.value?.width ?? (element instanceof HTMLVideoElement
       ? element.videoWidth
       : element instanceof HTMLCanvasElement
         ? element.width
-        : element.naturalWidth,
-    sourceHeight: element instanceof HTMLVideoElement
+        : element.naturalWidth),
+    sourceHeight: crop?.value?.height ?? (element instanceof HTMLVideoElement
       ? element.videoHeight
       : element instanceof HTMLCanvasElement
         ? element.height
-        : element.naturalHeight,
+        : element.naturalHeight),
   })
 
   const coordinates = (clientX: number, clientY: number) => {
     const element = video.value!
-    const rect = element.getBoundingClientRect()
+    const rect = (picture?.value ?? element).getBoundingClientRect()
     const { sourceWidth, sourceHeight } = sourceSize(element)
     return mapAbsoluteMouse(
       clientX,
@@ -176,7 +180,7 @@ export function useMouse(
     if (!contacts.has(event.pointerId)) return
     event.preventDefault()
     let moved = false
-    if (event.type !== 'pointercancel' && video.value) {
+    if (event.type === 'pointerup' && video.value) {
       const point = coordinates(event.clientX, event.clientY)
       moved = contacts.move(event.pointerId, point.x, point.y)
     }
@@ -221,7 +225,7 @@ export function useMouse(
     const delta = touchpadHidDelta(
       dx,
       dy,
-      element.getBoundingClientRect(),
+      (picture?.value ?? element).getBoundingClientRect(),
       sourceWidth,
       sourceHeight,
       videoFit.value,
@@ -312,6 +316,11 @@ export function useMouse(
     }
     if (event.pointerType !== 'mouse' && event.pointerId !== activeTouchId) return
     if (event.pointerType !== 'mouse') event.preventDefault()
+    // Additional buttons pressed or released during a drag produce pointermove.
+    if (event.pointerId === mousePointerId) {
+      const next = (event.buttons & 31) | floatingHeld
+      if (next !== buttons) setButtons(next)
+    }
     if (absolute()) {
       if (!video.value) return
       const point = coordinates(event.clientX, event.clientY)
@@ -370,19 +379,15 @@ export function useMouse(
       void target?.requestPointerLock()
       return
     }
-    buttons |= bit
     if (absolute()) {
+      if (!video.value) return
       const point = coordinates(event.clientX, event.clientY)
-      if (!point.inside) {
-        buttons &= ~bit
-        return
-      }
+      if (!point.inside) return
       absoluteX = point.x
       absoluteY = point.y
-      onekvm.sendAbsoluteMouse(buttons, absoluteX, absoluteY)
-    } else {
-      onekvm.sendRelativeMouse(buttons)
     }
+    if (event.pointerType === 'mouse') mousePointerId = event.pointerId
+    setButtons(buttons | bit)
   }
 
   const pointerUp = (event: PointerEvent) => {
@@ -392,25 +397,26 @@ export function useMouse(
       return
     }
     if (usesTouchpad(event)) {
+      if (!gesture.has(event.pointerId)) return
       touchpadUp(event)
       return
     }
     if (event.pointerType !== 'mouse' && event.pointerId !== activeTouchId) return
-    if (event.pointerType !== 'mouse') activeTouchId = null
-    const bit = event.pointerType === 'mouse' ? buttonBits[event.button] || 1 : 1
-    if ((buttons & bit) === 0) return
+    if (event.pointerType === 'mouse') {
+      if (event.pointerId !== mousePointerId) return
+      mousePointerId = null
+    } else {
+      activeTouchId = null
+    }
     event.preventDefault()
-    buttons &= ~bit
-    if (absolute() && video.value) {
-      const point = coordinates(event.clientX, event.clientY)
-      if (point.inside) {
+    if (absolute()) {
+      const point = video.value && event.type === 'pointerup' ? coordinates(event.clientX, event.clientY) : null
+      if (point?.inside) {
         absoluteX = point.x
         absoluteY = point.y
       }
-      onekvm.sendAbsoluteMouse(buttons, absoluteX, absoluteY)
-    } else {
-      onekvm.sendRelativeMouse(buttons)
     }
+    setButtons(floatingHeld)
   }
 
   const wheel = (event: WheelEvent) => {
@@ -427,6 +433,7 @@ export function useMouse(
     moveTimer = 0
     pendingX = pendingY = 0
     activeTouchId = null
+    mousePointerId = null
     floatingHeld = 0
     clearHoldTimer()
     gesture.cancel()
@@ -435,6 +442,18 @@ export function useMouse(
     buttons = 0
     onekvm.sendRelativeMouse(0)
     onekvm.sendAbsoluteMouse(0, absoluteX, absoluteY)
+  }
+
+  const lostCapture = (event: PointerEvent) => {
+    if (contacts.has(event.pointerId)) {
+      contacts.up(event.pointerId)
+      flushContacts()
+    } else if (gesture.has(event.pointerId)) {
+      clearHoldTimer()
+      runTouchpad(gesture.cancel())
+    } else if (activeTouchId === event.pointerId || mousePointerId === event.pointerId) {
+      releaseButtons()
+    }
   }
 
   const blockBrowserAction = (event: Event) => event.preventDefault()
@@ -446,7 +465,8 @@ export function useMouse(
     if (!target || !hidEnabled()) return
     target.addEventListener('pointerdown', pointerDown)
     target.addEventListener('pointermove', pointerMove)
-    target.addEventListener('pointerup', pointerUp)
+    window.addEventListener('pointerup', pointerUp, true)
+    target.addEventListener('lostpointercapture', lostCapture)
     target.addEventListener('pointercancel', pointerUp)
     window.addEventListener('blur', releaseButtons)
     window.addEventListener('pagehide', releaseButtons)
@@ -459,7 +479,8 @@ export function useMouse(
     removeListeners = () => {
       target.removeEventListener('pointerdown', pointerDown)
       target.removeEventListener('pointermove', pointerMove)
-      target.removeEventListener('pointerup', pointerUp)
+      window.removeEventListener('pointerup', pointerUp, true)
+      target.removeEventListener('lostpointercapture', lostCapture)
       target.removeEventListener('pointercancel', pointerUp)
       window.removeEventListener('blur', releaseButtons)
       window.removeEventListener('pagehide', releaseButtons)
@@ -472,7 +493,7 @@ export function useMouse(
     }
   }
 
-  watch([mode, () => rotation?.value], () => {
+  watch([mode, () => rotation?.value, () => crop?.value], () => {
     releaseButtons()
     if (document.pointerLockElement) void document.exitPointerLock()
   })

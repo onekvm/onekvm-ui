@@ -1,7 +1,9 @@
 import type { FrameArea } from '@/lib/frame-area'
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 
+import { KeyboardCodes } from '@/input/keyboard'
 import { sendRelativeMotion } from '@/lib/hid-mouse'
+import { IpadTouchGesture, type IpadTouchAction } from '@/lib/ipad-touch'
 import { onekvm } from '@/lib/onekvm'
 import {
   TOUCHPAD_HOLD_MS,
@@ -15,6 +17,7 @@ import { mapAbsoluteMouse, unrotateMouseDelta, type VideoFit, type VideoRotation
 export type { MouseMode }
 
 const buttonBits = [1, 4, 2, 8, 16]
+const ipadPageKeySource = 'ipad-page-swipe'
 
 export function useMouse(
   video: Readonly<Ref<HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null>>,
@@ -27,6 +30,8 @@ export function useMouse(
   rotation?: Readonly<Ref<VideoRotation>>,
   picture?: Readonly<Ref<HTMLElement | null>>,
   crop?: Readonly<Ref<FrameArea | null>>,
+  ipadPointer?: Readonly<Ref<boolean | undefined>>,
+  ipadPageSwipe?: Readonly<Ref<boolean | undefined>>,
 ) {
   let buttons = 0
   // Buttons held down on the floating Left/Right buttons.
@@ -45,9 +50,11 @@ export function useMouse(
   let removeListeners = () => undefined
   const gesture = new TouchpadGesture()
   let holdTimer = 0
+  let pageKeyTimer = 0
   let touchX = absoluteX
   let touchY = absoluteY
   const contacts = new TouchscreenContacts()
+  const ipadTouch = new IpadTouchGesture()
   let contactTimer = 0
   let keepaliveTimer = 0
   let lastContactSent = 0
@@ -150,24 +157,84 @@ export function useMouse(
     if (contacts.cancel()) flushContacts()
   }
 
+  const releasePageKey = () => {
+    if (!pageKeyTimer) return
+    window.clearTimeout(pageKeyTimer)
+    pageKeyTimer = 0
+    onekvm.keyboardState.release(ipadPageKeySource)
+  }
+
+  const runIpadTouch = (id: number, actions: IpadTouchAction[]) => {
+    for (const action of actions) {
+      switch (action.kind) {
+        case 'press':
+          if (contacts.down(id, action.point.x, action.point.y)) flushContacts()
+          break
+        case 'move':
+          if (contacts.move(id, action.point.x, action.point.y)) scheduleContacts()
+          break
+        case 'release':
+          flushPendingContacts()
+          if (contacts.up(id)) flushContacts()
+          break
+        case 'page': {
+          const usage = KeyboardCodes.get(action.key)
+          if (!usage || onekvm.keyboardState.active) break
+          onekvm.keyboardState.set(ipadPageKeySource, [usage])
+          pageKeyTimer = window.setTimeout(releasePageKey, 80)
+          break
+        }
+      }
+    }
+  }
+
+  const updateIpadHold = (id: number, previous: typeof ipadTouch.holdCandidate) => {
+    if (previous === ipadTouch.holdCandidate) return
+    clearHoldTimer()
+    if (!ipadTouch.holdCandidate) return
+    holdTimer = window.setTimeout(() => {
+      holdTimer = 0
+      runIpadTouch(id, ipadTouch.hold())
+    }, TOUCHPAD_HOLD_MS)
+  }
+
   const touchscreenDown = (event: PointerEvent) => {
     event.preventDefault()
-    if (contacts.has(event.pointerId) || !video.value) return
+    if (contacts.has(event.pointerId) || ipadTouch.has(event.pointerId) || !video.value) return
     // A finger that lands outside the picture is not a contact.
     const point = coordinates(event.clientX, event.clientY)
-    if (!point.inside) return
+    const pageSwipe = ipadPointer?.value === true && ipadPageSwipe?.value === true
+    if (!point.inside && !pageSwipe) return
     const target = eventTarget()
-    target?.focus({ preventScroll: true })
+    if (point.inside) target?.focus({ preventScroll: true })
     try {
       target?.setPointerCapture(event.pointerId)
     } catch {
       // Capture is best-effort; touch still tracks on the surface.
+    }
+    if (pageSwipe) {
+      const previous = ipadTouch.holdCandidate
+      const { pointerId, clientX, clientY } = event
+      const touchPoint = point.inside ? { ...point, clientX, clientY } : null
+      runIpadTouch(pointerId, ipadTouch.down(pointerId, touchPoint, event.pointerType === 'pen'))
+      updateIpadHold(pointerId, previous)
+      return
     }
     flushPendingContacts()
     if (contacts.down(event.pointerId, point.x, point.y)) flushContacts()
   }
 
   const touchscreenMove = (event: PointerEvent) => {
+    if (ipadTouch.has(event.pointerId)) {
+      event.preventDefault()
+      if (!video.value) return
+      const previous = ipadTouch.holdCandidate
+      const { pointerId, clientX, clientY } = event
+      const point = coordinates(clientX, clientY)
+      runIpadTouch(pointerId, ipadTouch.move(pointerId, { ...point, clientX, clientY }, rotation?.value ?? 0))
+      updateIpadHold(pointerId, previous)
+      return
+    }
     if (!contacts.has(event.pointerId)) return
     event.preventDefault()
     if (!video.value) return
@@ -177,6 +244,15 @@ export function useMouse(
   }
 
   const touchscreenUp = (event: PointerEvent) => {
+    if (ipadTouch.has(event.pointerId)) {
+      event.preventDefault()
+      const cancelled = event.type !== 'pointerup'
+      if (!cancelled) touchscreenMove(event)
+      const previous = ipadTouch.holdCandidate
+      runIpadTouch(event.pointerId, ipadTouch.up(event.pointerId, cancelled))
+      updateIpadHold(event.pointerId, previous)
+      return
+    }
     if (!contacts.has(event.pointerId)) return
     event.preventDefault()
     let moved = false
@@ -437,6 +513,8 @@ export function useMouse(
     floatingHeld = 0
     clearHoldTimer()
     gesture.cancel()
+    ipadTouch.cancel()
+    releasePageKey()
     releaseContacts()
     if (buttons === 0) return
     buttons = 0
@@ -445,7 +523,9 @@ export function useMouse(
   }
 
   const lostCapture = (event: PointerEvent) => {
-    if (contacts.has(event.pointerId)) {
+    if (ipadTouch.has(event.pointerId)) {
+      touchscreenUp(event)
+    } else if (contacts.has(event.pointerId)) {
       contacts.up(event.pointerId)
       flushContacts()
     } else if (gesture.has(event.pointerId)) {
@@ -493,7 +573,7 @@ export function useMouse(
     }
   }
 
-  watch([mode, () => rotation?.value, () => crop?.value], () => {
+  watch([mode, () => rotation?.value, () => crop?.value, () => ipadPointer?.value, () => ipadPageSwipe?.value], () => {
     releaseButtons()
     if (document.pointerLockElement) void document.exitPointerLock()
   })

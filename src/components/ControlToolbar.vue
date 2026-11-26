@@ -153,6 +153,7 @@ const props = defineProps<{
   consoleTitle: string
   username: string
   mouseMode: MouseMode
+  ipadPageSwipe?: boolean
   scrollInterval: number
   mouseReportRate: number
   hideLocalCursor?: boolean
@@ -248,6 +249,7 @@ const emit = defineEmits<{
   overlay: [visible: boolean]
   dock: [dock: ToolbarDock]
   'update:mouseMode': [mode: MouseMode]
+  'update:ipadPageSwipe': [enabled: boolean]
   'update:scrollInterval': [interval: number]
   'update:mouseReportRate': [rate: number]
   'update:hideLocalCursor': [hidden: boolean]
@@ -2017,6 +2019,7 @@ onBeforeUnmount(() => {
       >
       <MouseSettingsPopover
         :mouse-mode="mouseMode"
+        :ipad-page-swipe="ipadPageSwipe"
         :scroll-interval="scrollInterval"
         :mouse-report-rate="mouseReportRate"
         :hide-local-cursor="hideLocalCursor"
@@ -2026,6 +2029,7 @@ onBeforeUnmount(() => {
         :sheet="toolbarLauncher"
         @update:show="updateMenu('mouse', $event)"
         @update:mouse-mode="emit('update:mouseMode', $event)"
+        @update:ipad-page-swipe="emit('update:ipadPageSwipe', $event)"
         @update:scroll-interval="emit('update:scrollInterval', $event)"
         @update:mouse-report-rate="emit('update:mouseReportRate', $event)"
         @update:hide-local-cursor="emit('update:hideLocalCursor', $event)"

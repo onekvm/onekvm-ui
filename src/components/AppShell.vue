@@ -77,6 +77,7 @@ const KeyboardShortcutDrawer = defineAsyncComponent(() => import('./KeyboardShor
 const VirtualKeyboard = defineAsyncComponent(() => import('./VirtualKeyboard.vue'))
 
 const MOUSE_MODE_KEY = 'nano-kvm-mouse-mode'
+const IPAD_PAGE_SWIPE_KEY = 'onekvm-ipad-page-swipe'
 const HIDE_LOCAL_CURSOR_KEY = 'onekvm-hide-local-cursor'
 const RIGHT_CONTROL_AS_META_KEY = 'onekvm-right-control-as-meta'
 const SWAP_COMMAND_CTRL_KEY = 'onekvm-swap-command-ctrl'
@@ -145,7 +146,7 @@ watch(() => toolbox.recording, activity => {
   focusConsole()
 })
 const fullscreen = ref(false)
-const performanceOpen = ref(localStorage.getItem(PERFORMANCE_OVERLAY_KEY) !== 'false')
+const performancePreference = ref(localStorage.getItem(PERFORMANCE_OVERLAY_KEY))
 const performanceOrigin = ref<{ x: number, y: number } | null>(null)
 const rightControlAsMeta = ref(localStorage.getItem(RIGHT_CONTROL_AS_META_KEY) === 'true')
 const swapCommandCtrl = ref(localStorage.getItem(SWAP_COMMAND_CTRL_KEY) === 'true')
@@ -154,6 +155,16 @@ const userShortcuts = ref<KeyboardShortcut[]>(loadLocalShortcuts())
 const deviceShortcuts = ref<KeyboardShortcut[]>([])
 const keyboardLayout = ref<KeyboardLayout>('us')
 const mouseMode = ref<MouseMode>(parseMouseMode(localStorage.getItem(MOUSE_MODE_KEY), primaryTouchDevice()))
+const ipadPageSwipe = ref(localStorage.getItem(IPAD_PAGE_SWIPE_KEY) === 'true')
+const performanceOpen = computed({
+  get: () => performancePreference.value === null
+    ? mouseMode.value !== 'touchscreen'
+    : performancePreference.value !== 'false',
+  set: (open: boolean) => {
+    performancePreference.value = String(open)
+    localStorage.setItem(PERFORMANCE_OVERLAY_KEY, String(open))
+  },
+})
 const videoFit = ref<VideoFit>(parseVideoFit(localStorage.getItem(VIDEO_FIT_KEY)))
 const videoRotation = shallowRef<VideoRotation>(parseVideoRotation(localStorage.getItem(VIDEO_ROTATION_KEY)))
 const {
@@ -218,13 +229,13 @@ const keyboardBlocked = computed(
   () => pipActive.value || macroInputReset.value || Boolean(status.value?.hid.macro_owner) || toolbox.inputBlocked || advancedSettingsOpen.value || accountOpen.value || shortcutDialogOpen.value || toolbarOverlayOpen.value || videoFallbackShown.value,
 )
 watch(mouseMode, (value) => localStorage.setItem(MOUSE_MODE_KEY, value))
+watch(ipadPageSwipe, (value) => localStorage.setItem(IPAD_PAGE_SWIPE_KEY, String(value)))
 watch(videoFit, (value) => localStorage.setItem(VIDEO_FIT_KEY, value))
 watch(videoRotation, (value) => localStorage.setItem(VIDEO_ROTATION_KEY, String(value)))
 watch(hideLocalCursor, (value) => localStorage.setItem(HIDE_LOCAL_CURSOR_KEY, String(value)))
 watch(rightControlAsMeta, (value) => localStorage.setItem(RIGHT_CONTROL_AS_META_KEY, String(value)))
 watch(swapCommandCtrl, (value) => localStorage.setItem(SWAP_COMMAND_CTRL_KEY, String(value)))
 watch(magicKey, (value) => localStorage.setItem(MAGIC_KEY_STORAGE, value))
-watch(performanceOpen, (value) => localStorage.setItem(PERFORMANCE_OVERLAY_KEY, String(value)))
 // Without a video backend, transport fallbacks cannot help; keep the console
 // status visible and leave keyboard and mouse input available.
 const videoFallbackShown = computed(
@@ -675,6 +686,7 @@ onBeforeUnmount(() => {
           :console-title="consoleTitle"
           :username="auth.username"
           :mouse-mode="mouseMode"
+          :ipad-page-swipe="ipadPageSwipe"
           :scroll-interval="scrollInterval"
           :mouse-report-rate="mouseReportRate"
           :hide-local-cursor="hideLocalCursor"
@@ -717,6 +729,7 @@ onBeforeUnmount(() => {
           @update:video-fit="videoFit = $event"
           @update:video-rotation="videoRotation = $event"
           @update:mouse-mode="mouseMode = $event"
+          @update:ipad-page-swipe="ipadPageSwipe = $event"
           @update:scroll-interval="updateScrollInterval"
           @update:mouse-report-rate="updateMouseReportRate"
           @update:hide-local-cursor="hideLocalCursor = $event"
@@ -736,6 +749,8 @@ onBeforeUnmount(() => {
           :input-height="status?.video.input_height ?? 0"
           :server-unavailable="serverUnavailable"
           :mouse-mode="mouseMode"
+          :ipad-pointer="status?.hid.ipad_pointer"
+          :ipad-page-swipe="ipadPageSwipe"
           :scroll-interval="scrollInterval"
           :mouse-report-rate="mouseReportRate"
           :hide-local-cursor="hideLocalCursor"

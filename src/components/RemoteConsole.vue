@@ -37,6 +37,8 @@ const props = defineProps<{
   inputHeight?: number
   serverUnavailable: boolean
   mouseMode: MouseMode
+  ipadPointer?: boolean
+  ipadPageSwipe?: boolean
   scrollInterval: number
   mouseReportRate: number
   hideLocalCursor?: boolean
@@ -254,7 +256,7 @@ const { floatingButton, floatingMove } = useMouse(
   inputSurface,
   hidEnabled,
   toRef(props, 'videoRotation'),
-  picture, crop,
+  picture, crop, toRef(props, 'ipadPointer'), toRef(props, 'ipadPageSwipe'),
 )
 // Relative mode on a phone or tablet: Left/Right buttons over the touchpad.
 const touchDevice = primaryTouchDevice()

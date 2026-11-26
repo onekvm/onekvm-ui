@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 
+import { IpadTouchGesture } from '../src/lib/ipad-touch.ts'
 import {
   TOUCHSCREEN_MAX_CONTACTS,
   TouchscreenContacts,
@@ -154,5 +155,122 @@ const many = Array.from({ length: 12 }, (_, id) => ({ id, flags: 1, x: id, y: id
 const capped = encodeTouchReport(many)!
 assert.equal(capped[1], TOUCHSCREEN_MAX_CONTACTS)
 assert.equal(capped.length, 2 + TOUCHSCREEN_MAX_CONTACTS * 6)
+
+// Paging mode waits for a lift before clicking or paging.
+const ipad = new IpadTouchGesture()
+const point = (clientX: number, clientY: number) => ({ clientX, clientY, x: clientX * 100, y: clientY * 100 })
+const origin = point(80, 160)
+assert.deepEqual(ipad.down(40, origin, false), [])
+assert.deepEqual(ipad.up(40, true), [])
+ipad.down(41, origin, false)
+assert.deepEqual(ipad.up(41, false), [{ kind: 'press', point: origin }, { kind: 'release' }])
+
+// Slow motion postpones drag; paging emits one correctly directed key at release.
+ipad.down(42, origin, false)
+assert.deepEqual(ipad.move(42, point(81, 155), 0), [])
+assert.deepEqual(ipad.holdCandidate, point(81, 155))
+assert.deepEqual(ipad.move(42, point(81, 149), 0), [])
+assert.deepEqual(ipad.move(42, point(81, 143), 0), [])
+assert.deepEqual(ipad.move(42, point(80, 110), 0), [])
+assert.deepEqual(ipad.move(42, point(80, 64), 0), [])
+assert.deepEqual(ipad.up(42, false), [{ kind: 'page', key: 'PageDown' }])
+assert.deepEqual(ipad.up(42, false), [])
+
+// A held drag releases on cancellation and never hands off to a second finger.
+ipad.down(43, origin, false)
+assert.deepEqual(ipad.hold(), [{ kind: 'press', point: origin }])
+assert.deepEqual(ipad.down(44, point(80, 100), false), [])
+assert.deepEqual(ipad.move(43, point(80, 100), 0), [{ kind: 'move', point: point(80, 100) }])
+assert.deepEqual(ipad.up(43, true), [{ kind: 'release' }])
+assert.deepEqual(ipad.move(44, origin, 0), [])
+assert.deepEqual(ipad.up(44, false), [])
+
+// Horizontal motion keeps direct drag, and a rotated screen uses the host axes.
+ipad.down(45, origin, false)
+const horizontal = point(125, 163)
+assert.deepEqual(ipad.move(45, horizontal, 0), [{ kind: 'press', point: origin }, { kind: 'move', point: horizontal }])
+assert.deepEqual(ipad.up(45, false), [{ kind: 'release' }])
+ipad.down(46, origin, false)
+assert.deepEqual(ipad.move(46, horizontal, 90), [])
+assert.deepEqual(ipad.up(46, false), [{ kind: 'page', key: 'PageDown' }])
+
+// The bottom bar preserves the original immediate drag, even with paging on.
+const home = { clientX: 195, clientY: 556, x: 16384, y: 31395 }
+const raised = { ...home, clientY: 530, y: 28482 }
+assert.deepEqual(ipad.down(47, home, false), [{ kind: 'press', point: home }])
+assert.deepEqual(ipad.move(47, raised, 0), [{ kind: 'move', point: raised }])
+assert.deepEqual(ipad.move(47, { ...raised, clientY: 500, y: 25000 }, 0), [
+  { kind: 'move', point: { ...raised, clientY: 500, y: 25000 } },
+])
+assert.deepEqual(ipad.up(47, false), [{ kind: 'release' }])
+const corner = { ...home, x: 31000 }
+assert.deepEqual(ipad.down(48, corner, false), [])
+assert.deepEqual(ipad.move(48, { ...raised, x: corner.x }, 0), [])
+assert.deepEqual(ipad.up(48, false), [])
+assert.deepEqual(ipad.down(49, home, false), [{ kind: 'press', point: home }])
+assert.deepEqual(ipad.up(49, false), [{ kind: 'release' }])
+assert.deepEqual(ipad.down(50, home, false), [{ kind: 'press', point: home }])
+assert.deepEqual(ipad.up(50, true), [{ kind: 'release' }])
+ipad.down(51, origin, false)
+assert.deepEqual(ipad.move(51, point(80, 205), 0), [])
+assert.deepEqual(ipad.up(51, true), [])
+ipad.down(52, origin, false)
+assert.deepEqual(ipad.move(52, point(80, 205), 0), [])
+assert.deepEqual(ipad.up(52, false), [{ kind: 'page', key: 'PageUp' }])
+assert.deepEqual(ipad.down(53, origin, true), [{ kind: 'press', point: origin }])
+assert.deepEqual(ipad.move(53, point(80, 205), 0), [{ kind: 'move', point: point(80, 205) }])
+assert.deepEqual(ipad.up(53, false), [{ kind: 'release' }])
+
+// A second finger invalidates a pending page even after it moves far enough.
+const offset = point(80, 105)
+ipad.down(54, origin, false)
+ipad.move(54, offset, 0)
+assert.deepEqual(ipad.down(55, point(30, 150), false), [])
+assert.deepEqual(ipad.move(54, offset, 0), [])
+assert.deepEqual(ipad.move(55, point(30, 105), 0), [])
+assert.deepEqual(ipad.up(54, false), [])
+assert.deepEqual(ipad.move(55, point(30, 65), 0), [])
+assert.deepEqual(ipad.up(55, false), [])
+
+// A short or stationary first touch followed by a pinch does not click.
+ipad.down(56, origin, false)
+ipad.down(57, point(30, 160), false)
+assert.equal(ipad.holdCandidate, null)
+assert.deepEqual(ipad.hold(), [])
+assert.deepEqual(ipad.move(57, point(10, 160), 0), [])
+assert.deepEqual(ipad.up(57, false), [])
+assert.deepEqual(ipad.up(56, false), [])
+
+// A drag already underway releases once. Additional fingers never take over.
+ipad.down(58, origin, false)
+assert.deepEqual(ipad.hold(), [{ kind: 'press', point: origin }])
+ipad.down(59, point(30, 160), false)
+ipad.down(60, point(110, 160), false)
+assert.deepEqual(ipad.move(58, offset, 0), [{ kind: 'move', point: offset }])
+assert.deepEqual(ipad.up(59, true), [])
+assert.deepEqual(ipad.up(58, true), [{ kind: 'release' }])
+assert.deepEqual(ipad.up(58, true), [])
+assert.deepEqual(ipad.down(61, origin, false), [])
+assert.deepEqual(ipad.move(60, offset, 0), [])
+assert.deepEqual(ipad.move(61, offset, 0), [])
+assert.deepEqual(ipad.up(60, false), [])
+assert.deepEqual(ipad.up(61, false), [])
+ipad.down(62, origin, false)
+ipad.down(63, point(30, 160), false)
+ipad.down(64, point(110, 160), false)
+assert.deepEqual(ipad.move(62, offset, 0), [])
+assert.deepEqual(ipad.up(63, false), [])
+assert.deepEqual(ipad.up(62, false), [])
+assert.deepEqual(ipad.up(64, false), [])
+ipad.down(65, origin, false)
+assert.deepEqual(ipad.move(65, offset, 0), [])
+assert.deepEqual(ipad.up(65, false), [{ kind: 'page', key: 'PageDown' }])
+
+// A second finger on the surrounding surface still prevents paging.
+ipad.down(66, origin, false)
+ipad.move(66, offset, 0)
+ipad.down(67, null, false)
+assert.deepEqual(ipad.up(66, false), [])
+assert.deepEqual(ipad.up(67, false), [])
 
 console.log('touchscreen tests passed')

@@ -14,6 +14,7 @@ import HidHostAlert from './HidHostAlert.vue'
 
 const props = defineProps<{
   mouseMode: MouseMode
+  ipadPageSwipe?: boolean
   scrollInterval: number
   mouseReportRate: number
   hideLocalCursor?: boolean
@@ -26,6 +27,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:show': [show: boolean]
   'update:mouseMode': [mode: MouseMode]
+  'update:ipadPageSwipe': [enabled: boolean]
   'update:scrollInterval': [interval: number]
   'update:mouseReportRate': [rate: number]
   'update:hideLocalCursor': [hidden: boolean]
@@ -193,9 +195,18 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
         <p v-if="touchDevice && mouseMode === 'relative'" class="mouse-touch-hint">
           {{ t('mouse.touchpadGestures', 'Tap to left-click, long-press to right-click, slide two fingers up or down to scroll. Long-press then slide, or hold a floating button and slide, to drag. Drag the handle to move the buttons.') }}
         </p>
-        <p v-if="mouseMode === 'touchscreen' && hid?.ipad_pointer" class="mouse-touch-hint">
-          {{ t('mouse.ipadTouchHint', 'Use one finger to point and click on the iPad.') }}
-        </p>
+        <template v-if="mouseMode === 'touchscreen' && hid?.ipad_pointer">
+          <p class="mouse-touch-hint">
+            {{ t('mouse.ipadTouchHint', 'On the iPad Lock Screen, swipe up from the bottom bar. If the passcode screen stays closed, press Space on the virtual keyboard. Only the first finger controls the iPad.') }}
+          </p>
+          <div>
+            <span>{{ t('mouse.ipadPageSwipe', 'iPad one-finger paging') }}</span>
+            <n-switch :value="Boolean(ipadPageSwipe)" @update:value="emit('update:ipadPageSwipe', $event)" />
+          </div>
+          <p class="mouse-touch-hint">
+            {{ t('mouse.ipadPageSwipeHint', 'When enabled, swipe up or down to send Page Down or Page Up to the focused app. Hold briefly before sliding to drag.') }}
+          </p>
+        </template>
         <p v-else-if="mouseMode === 'touchscreen'" class="mouse-touch-hint">
           {{ t('mouse.touchscreenHint', 'Up to 10 fingers. If the controlled device ignores touch, use Absolute mode for single-finger mouse input.') }}
         </p>

@@ -4,7 +4,7 @@ import { WifiOff } from '@/icons'
 
 import { useMouse, type MouseMode } from '@/composables/useMouse'
 import { isCroppedFrame, sameFrameArea, scaledFrameArea, type FrameArea } from '@/lib/frame-area'
-import { primaryTouchDevice } from '@/lib/touchscreen'
+import { primaryTouchDevice, type UsbTouchMode } from '@/lib/touchscreen'
 import { consolePointerCursor } from '@/lib/console-pointer'
 import { consoleConnectionProblem } from '@/lib/console-connection'
 import { statusEvents } from '@/lib/status-events'
@@ -37,7 +37,7 @@ const props = defineProps<{
   inputHeight?: number
   serverUnavailable: boolean
   mouseMode: MouseMode
-  ipadPointer?: boolean
+  touchMode: UsbTouchMode
   ipadPageSwipe?: boolean
   scrollInterval: number
   mouseReportRate: number
@@ -256,7 +256,7 @@ const { floatingButton, floatingMove } = useMouse(
   inputSurface,
   hidEnabled,
   toRef(props, 'videoRotation'),
-  picture, crop, toRef(props, 'ipadPointer'), toRef(props, 'ipadPageSwipe'),
+  picture, crop, toRef(props, 'touchMode'), toRef(props, 'ipadPageSwipe'),
 )
 // Relative mode on a phone or tablet: Left/Right buttons over the touchpad.
 const touchDevice = primaryTouchDevice()

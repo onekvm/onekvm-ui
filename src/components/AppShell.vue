@@ -18,7 +18,7 @@ import { useDeviceInputSettings } from '@/composables/useDeviceInputSettings'
 import { useKeyboardLockOverlay } from '@/composables/useKeyboardLockOverlay'
 import { hasPermission } from '@/build'
 import { type MouseMode } from '@/composables/useMouse'
-import { parseMouseMode, primaryTouchDevice } from '@/lib/touchscreen'
+import { parseMouseMode, primaryTouchDevice, usbTouchMode } from '@/lib/touchscreen'
 import { parseVideoFit, parseVideoRotation, VIDEO_FIT_KEY, VIDEO_ROTATION_KEY, type VideoFit, type VideoRotation } from '@/lib/video-fit'
 import {
   parseToolbarDock,
@@ -154,7 +154,17 @@ const magicKey = ref(sanitizeMagicKey(localStorage.getItem(MAGIC_KEY_STORAGE)))
 const userShortcuts = ref<KeyboardShortcut[]>(loadLocalShortcuts())
 const deviceShortcuts = ref<KeyboardShortcut[]>([])
 const keyboardLayout = ref<KeyboardLayout>('us')
-const mouseMode = ref<MouseMode>(parseMouseMode(localStorage.getItem(MOUSE_MODE_KEY), primaryTouchDevice()))
+const touchDevice = primaryTouchDevice()
+const status = ref<OneKVMStatus | null>(null)
+const touchMode = computed(() => usbTouchMode(status.value?.hid))
+const mouseModePreference = ref(localStorage.getItem(MOUSE_MODE_KEY))
+const mouseMode = computed({
+  get: () => parseMouseMode(mouseModePreference.value ?? (touchMode.value === 'ipad' ? 'touchscreen' : null), touchDevice),
+  set: (mode: MouseMode) => {
+    mouseModePreference.value = mode
+    localStorage.setItem(MOUSE_MODE_KEY, mode)
+  },
+})
 const ipadPageSwipe = ref(localStorage.getItem(IPAD_PAGE_SWIPE_KEY) === 'true')
 const performanceOpen = computed({
   get: () => performancePreference.value === null
@@ -177,7 +187,6 @@ const {
 })
 const trackpadOpen = ref(false)
 const hideLocalCursor = ref(storedHideLocalCursor(localStorage.getItem(HIDE_LOCAL_CURSOR_KEY)))
-const status = ref<OneKVMStatus | null>(null)
 const displayedCrop = shallowRef<FrameArea | null>(null)
 watch(() => status.value?.identity?.message_placement, setMessagePlacement, { immediate: true })
 const msdStatus = ref<MSDStatus | null>(null)
@@ -228,7 +237,6 @@ watch(() => status.value?.hid.macro_generation, async (generation, previous) => 
 const keyboardBlocked = computed(
   () => pipActive.value || macroInputReset.value || Boolean(status.value?.hid.macro_owner) || toolbox.inputBlocked || advancedSettingsOpen.value || accountOpen.value || shortcutDialogOpen.value || toolbarOverlayOpen.value || videoFallbackShown.value,
 )
-watch(mouseMode, (value) => localStorage.setItem(MOUSE_MODE_KEY, value))
 watch(ipadPageSwipe, (value) => localStorage.setItem(IPAD_PAGE_SWIPE_KEY, String(value)))
 watch(videoFit, (value) => localStorage.setItem(VIDEO_FIT_KEY, value))
 watch(videoRotation, (value) => localStorage.setItem(VIDEO_ROTATION_KEY, String(value)))
@@ -749,7 +757,7 @@ onBeforeUnmount(() => {
           :input-height="status?.video.input_height ?? 0"
           :server-unavailable="serverUnavailable"
           :mouse-mode="mouseMode"
-          :ipad-pointer="status?.hid.ipad_pointer"
+          :touch-mode="touchMode"
           :ipad-page-swipe="ipadPageSwipe"
           :scroll-interval="scrollInterval"
           :mouse-report-rate="mouseReportRate"

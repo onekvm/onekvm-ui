@@ -3,8 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Mouse } from '@/icons'
 
 import { api, type OneKVMStatus } from '@/api/client'
+import { hasPermission } from '@/build'
 import { type MouseMode } from '@/composables/useMouse'
-import { mouseModesFor, primaryTouchDevice } from '@/lib/touchscreen'
+import { mouseModesFor, primaryTouchDevice, usbTouchMode, type UsbTouchMode } from '@/lib/touchscreen'
+import { useAuth } from '@/composables/useAuth'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import { t } from '@/i18n/runtime'
 import { DISMISS_CONTROL_OVERLAY_EVENT } from '@/lib/overlay-target'
@@ -36,16 +38,43 @@ const emit = defineEmits<{
 }>()
 
 const overlayTo = useOverlayMount()
+const { auth } = useAuth()
+const canChangeUsb = computed(() => hasPermission(auth, 'settings.manage'))
+const touchDevice = primaryTouchDevice()
 const popoverOpen = ref(false)
 const menuOpen = ref(false)
-const savingIpad = ref(false)
-const ipadError = ref(false)
-async function setIpadPointer(enabled: boolean) {
-  savingIpad.value = true
-  ipadError.value = false
-  try { await api.patchConfig('input.mouse.ipad_pointer', String(enabled)) }
-  catch { ipadError.value = true }
-  finally { savingIpad.value = false }
+const savingUsb = ref(false)
+const usbError = ref(false)
+const touchMode = computed(() => usbTouchMode(props.hid))
+const usbInputOptions = computed(() => {
+  const labels: Record<UsbTouchMode, string> = {
+    touchscreen: t('mouse.usbTouchscreen', 'Standard touchscreen'),
+    ipad: t('mouse.usbIpadTouch', 'iPad touch'),
+    ipad_pointer: t('mouse.ipadPointer', 'iPad pointer compatibility'),
+  }
+  return (props.hid?.touch_modes ?? [])
+    .filter((mode) => Object.prototype.hasOwnProperty.call(labels, mode))
+    .map((value) => ({ label: labels[value], value }))
+})
+
+async function setUsbInput(mode: UsbTouchMode, legacy = false) {
+  savingUsb.value = true
+  usbError.value = false
+  try {
+    if (legacy) await api.patchConfig('input.mouse.ipad_pointer', String(mode === 'ipad_pointer'))
+    else await api.patchConfig('input.mouse.touch_mode', mode)
+    if (mode === 'ipad' && touchDevice) emit('update:mouseMode', 'touchscreen')
+  } catch {
+    usbError.value = true
+  } finally {
+    savingUsb.value = false
+  }
+}
+
+function updateUsbInput(value: string | number | null) {
+  const mode = usbInputOptions.value.find((option) => option.value === value)?.value
+  if (!mode || mode === touchMode.value || !canChangeUsb.value || savingUsb.value) return
+  void setUsbInput(mode)
 }
 
 const mouseModeLabels = computed<Record<MouseMode, string>>(() => ({
@@ -53,7 +82,6 @@ const mouseModeLabels = computed<Record<MouseMode, string>>(() => ({
   relative: t('mouse.relative', 'Relative'),
   touchscreen: t('mouse.touchscreen', 'Touchscreen mode'),
 }))
-const touchDevice = primaryTouchDevice()
 const mouseModes = mouseModesFor(touchDevice)
 const mouseModeOptions = computed(() =>
   mouseModes.map((value) => ({ label: mouseModeLabels.value[value], value })))
@@ -186,16 +214,32 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             @update:show="menuOpen = $event"
           />
         </div>
-        <div v-if="hid?.ipad_pointer !== undefined">
-          <span>{{ t('mouse.ipadPointer', 'iPad pointer compatibility') }}</span>
-          <n-switch :value="hid.ipad_pointer" :loading="savingIpad" @update:value="setIpadPointer" />
+        <div v-if="usbInputOptions.length">
+          <span>{{ t('mouse.usbInput', 'USB input') }}</span>
+          <n-select
+            v-bind="selectProps"
+            class="usb-touch-mode-select"
+            :value="touchMode"
+            :options="usbInputOptions"
+            :loading="savingUsb"
+            :disabled="!canChangeUsb || savingUsb"
+            @update:value="updateUsbInput"
+            @update:show="menuOpen = $event"
+          />
         </div>
-        <p v-if="ipadError" role="alert">{{ t('mouse.ipadSaveFailed', 'Could not save iPad pointer settings.') }}</p>
+        <div v-else-if="!hid?.touch_modes && hid?.ipad_pointer !== undefined">
+          <span>{{ t('mouse.ipadPointer', 'iPad pointer compatibility') }}</span>
+          <n-switch :value="hid.ipad_pointer" :loading="savingUsb" :disabled="!canChangeUsb" @update:value="setUsbInput($event ? 'ipad_pointer' : 'touchscreen', true)" />
+        </div>
+        <p v-if="usbError" role="alert">{{ t('mouse.usbInputSaveFailed', 'Could not change USB input.') }}</p>
+        <p v-if="touchMode === 'ipad'" class="mouse-touch-hint">
+          {{ t('mouse.ipadZoomHint', 'On the controlled iPad, turn on Settings → Accessibility → Zoom. You can leave the screen at its normal size.') }}
+        </p>
         <n-button v-if="hid && 'active_area' in hid" size="small" @click="emit('calibrate')">{{ t('mouse.calibrate', 'Calibrate active area') }}</n-button>
         <p v-if="touchDevice && mouseMode === 'relative'" class="mouse-touch-hint">
           {{ t('mouse.touchpadGestures', 'Tap to left-click, long-press to right-click, slide two fingers up or down to scroll. Long-press then slide, or hold a floating button and slide, to drag. Drag the handle to move the buttons.') }}
         </p>
-        <template v-if="mouseMode === 'touchscreen' && hid?.ipad_pointer">
+        <template v-if="mouseMode === 'touchscreen' && touchMode === 'ipad_pointer'">
           <p class="mouse-touch-hint">
             {{ t('mouse.ipadTouchHint', 'On the iPad Lock Screen, swipe up from the bottom bar. If the passcode screen stays closed, press Space on the virtual keyboard. Only the first finger controls the iPad.') }}
           </p>
@@ -207,7 +251,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             {{ t('mouse.ipadPageSwipeHint', 'When enabled, swipe up or down to send Page Down or Page Up to the focused app. Hold briefly before sliding to drag.') }}
           </p>
         </template>
-        <p v-else-if="mouseMode === 'touchscreen'" class="mouse-touch-hint">
+        <p v-else-if="mouseMode === 'touchscreen' && touchMode === 'touchscreen'" class="mouse-touch-hint">
           {{ t('mouse.touchscreenHint', 'Up to 10 fingers. If the controlled device ignores touch, use Absolute mode for single-finger mouse input.') }}
         </p>
         <div>

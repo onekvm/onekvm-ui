@@ -1,4 +1,5 @@
 import type { FrameArea } from '@/lib/frame-area'
+import type { UsbTouchMode } from '@/lib/touchscreen'
 import { createExtensionQuery, extensionRequestChange } from '../lib/extension-query.ts'
 import type { WifiApNetwork } from '../lib/wifi-ap-network'
 import { resolveServiceURL, serviceBaseUrl, serviceURL, serviceWebSocketURL } from './service-url.ts'
@@ -735,6 +736,8 @@ export interface OneKVMStatus {
     connected: boolean
     gamepad?: boolean
     ipad_pointer?: boolean
+    touch_mode?: UsbTouchMode
+    touch_modes?: UsbTouchMode[]
     active_area?: FrameArea | null
     macro_generation?: number
     macro_owner?: string | null

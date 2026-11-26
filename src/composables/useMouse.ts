@@ -11,7 +11,7 @@ import {
   touchpadHidDelta,
   type TouchpadAction,
 } from '@/lib/touchpad-gestures'
-import { TOUCHSCREEN_KEEPALIVE_MS, TouchscreenContacts, pointerRole, type MouseMode } from '@/lib/touchscreen'
+import { TOUCHSCREEN_KEEPALIVE_MS, TouchscreenContacts, pointerRole, type MouseMode, type UsbTouchMode } from '@/lib/touchscreen'
 import { mapAbsoluteMouse, unrotateMouseDelta, type VideoFit, type VideoRotation } from '@/lib/video-fit'
 
 export type { MouseMode }
@@ -30,7 +30,7 @@ export function useMouse(
   rotation?: Readonly<Ref<VideoRotation>>,
   picture?: Readonly<Ref<HTMLElement | null>>,
   crop?: Readonly<Ref<FrameArea | null>>,
-  ipadPointer?: Readonly<Ref<boolean | undefined>>,
+  touchMode?: Readonly<Ref<UsbTouchMode>>,
   ipadPageSwipe?: Readonly<Ref<boolean | undefined>>,
 ) {
   let buttons = 0
@@ -203,7 +203,7 @@ export function useMouse(
     if (contacts.has(event.pointerId) || ipadTouch.has(event.pointerId) || !video.value) return
     // A finger that lands outside the picture is not a contact.
     const point = coordinates(event.clientX, event.clientY)
-    const pageSwipe = ipadPointer?.value === true && ipadPageSwipe?.value === true
+    const pageSwipe = touchMode?.value === 'ipad_pointer' && ipadPageSwipe?.value === true
     if (!point.inside && !pageSwipe) return
     const target = eventTarget()
     if (point.inside) target?.focus({ preventScroll: true })
@@ -231,7 +231,7 @@ export function useMouse(
       const previous = ipadTouch.holdCandidate
       const { pointerId, clientX, clientY } = event
       const point = coordinates(clientX, clientY)
-      runIpadTouch(pointerId, ipadTouch.move(pointerId, { ...point, clientX, clientY }, rotation?.value ?? 0))
+      runIpadTouch(pointerId, ipadTouch.move(pointerId, { ...point, clientX, clientY }, rotation?.value ?? 0, point.inside))
       updateIpadHold(pointerId, previous)
       return
     }
@@ -547,9 +547,10 @@ export function useMouse(
     target.addEventListener('pointermove', pointerMove)
     window.addEventListener('pointerup', pointerUp, true)
     target.addEventListener('lostpointercapture', lostCapture)
-    target.addEventListener('pointercancel', pointerUp)
+    window.addEventListener('pointercancel', pointerUp, true)
     window.addEventListener('blur', releaseButtons)
     window.addEventListener('pagehide', releaseButtons)
+    window.addEventListener('orientationchange', releaseButtons)
     document.addEventListener('visibilitychange', releaseButtons)
     target.addEventListener('wheel', wheel, { passive: false })
     target.addEventListener('click', blockBrowserAction)
@@ -561,9 +562,10 @@ export function useMouse(
       target.removeEventListener('pointermove', pointerMove)
       window.removeEventListener('pointerup', pointerUp, true)
       target.removeEventListener('lostpointercapture', lostCapture)
-      target.removeEventListener('pointercancel', pointerUp)
+      window.removeEventListener('pointercancel', pointerUp, true)
       window.removeEventListener('blur', releaseButtons)
       window.removeEventListener('pagehide', releaseButtons)
+      window.removeEventListener('orientationchange', releaseButtons)
       document.removeEventListener('visibilitychange', releaseButtons)
       target.removeEventListener('wheel', wheel)
       target.removeEventListener('click', blockBrowserAction)
@@ -573,16 +575,14 @@ export function useMouse(
     }
   }
 
-  watch([mode, () => rotation?.value, () => crop?.value, () => ipadPointer?.value, () => ipadPageSwipe?.value], () => {
+  watch([mode, () => rotation?.value, () => crop?.value, () => touchMode?.value, () => ipadPageSwipe?.value], () => {
     releaseButtons()
     if (document.pointerLockElement) void document.exitPointerLock()
   })
 
-  watch([video, () => surface?.value, () => hidEnabled()], (current) => {
-    if (!current[2]) {
-      releaseButtons()
-      if (document.pointerLockElement === eventTarget()) void document.exitPointerLock()
-    }
+  watch([video, () => surface?.value, () => hidEnabled()], () => {
+    releaseButtons()
+    if (document.pointerLockElement && document.pointerLockElement === eventTarget()) void document.exitPointerLock()
     bind()
   }, { immediate: true, flush: 'post' })
   onBeforeUnmount(() => {

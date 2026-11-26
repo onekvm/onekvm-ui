@@ -9,6 +9,7 @@ import {
   parseMouseMode,
   parseTouchButtonsPosition,
   pointerRole,
+  usbTouchMode,
 } from '../src/lib/touchscreen.ts'
 
 // The floating buttons' stored position: percent, clamped; anything else is unset.
@@ -28,6 +29,9 @@ assert.equal(parseMouseMode('touchscreen', false), 'absolute')
 assert.equal(parseMouseMode('absolute', true), 'absolute')
 assert.equal(parseMouseMode(null, true), 'absolute')
 assert.equal(parseMouseMode('other', false), 'absolute')
+assert.equal(usbTouchMode(null), 'touchscreen')
+assert.equal(usbTouchMode({ ipad_pointer: true }), 'ipad_pointer')
+assert.equal(usbTouchMode({ touch_mode: 'ipad', ipad_pointer: true }), 'ipad')
 
 // Each mode gives fingers their own behaviour; a mouse follows the mode.
 assert.equal(pointerRole('absolute', 'touch'), 'direct')
@@ -272,5 +276,14 @@ ipad.move(66, offset, 0)
 ipad.down(67, null, false)
 assert.deepEqual(ipad.up(66, false), [])
 assert.deepEqual(ipad.up(67, false), [])
+
+// An uncommitted gesture cannot page or click after leaving the picture.
+ipad.down(68, origin, false)
+ipad.move(68, offset, 0)
+ipad.move(68, point(80, 20), 0, false)
+assert.deepEqual(ipad.up(68, false), [])
+ipad.down(69, origin, false)
+ipad.move(69, point(80, 159), 90, false)
+assert.deepEqual(ipad.up(69, false), [])
 
 console.log('touchscreen tests passed')

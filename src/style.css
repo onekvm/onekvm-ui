@@ -2531,6 +2531,8 @@ html[data-onekvm-jelly] .host-window-frame {
   flex: 0 0 auto;
 }
 
+.display-status-values .usb-touch-mode-select { width: 178px; }
+
 .display-fit-select-menu { z-index: 4100; }
 
 .v-binder-follower-container:has(.display-fit-select-menu) {

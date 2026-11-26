@@ -13,7 +13,7 @@ interface PrimaryTouch {
   id: number
   start: TouchPoint
   rest: TouchPoint
-  phase: 'pending' | 'drag' | 'page' | 'multi'
+  phase: 'pending' | 'drag' | 'page' | 'cancelled'
   pageKey: 'PageUp' | 'PageDown' | null
 }
 
@@ -41,7 +41,7 @@ export class IpadTouchGesture {
     this.fingers.add(id)
     // All fingers must lift before a new primary can take over.
     if (this.fingers.size !== 1) {
-      if (this.primary && this.primary.phase !== 'drag') this.primary.phase = 'multi'
+      if (this.primary && this.primary.phase !== 'drag') this.primary.phase = 'cancelled'
       return []
     }
     if (!point) return []
@@ -56,10 +56,14 @@ export class IpadTouchGesture {
     return [{ kind: 'press', point: this.primary.rest }]
   }
 
-  move(id: number, point: TouchPoint, rotation: VideoRotation): IpadTouchAction[] {
+  move(id: number, point: TouchPoint, rotation: VideoRotation, inside = true): IpadTouchAction[] {
     const touch = this.primary
-    if (touch?.id !== id || touch.phase === 'multi') return []
+    if (touch?.id !== id || touch.phase === 'cancelled') return []
     if (touch.phase === 'drag') return [{ kind: 'move', point }]
+    if (!inside) {
+      touch.phase = 'cancelled'
+      return []
+    }
     const { x, y } = unrotateMouseDelta(point.clientX - touch.start.clientX, point.clientY - touch.start.clientY, rotation)
     const vertical = Math.abs(y) >= Math.abs(x) * 1.4
     if (touch.phase === 'pending') {

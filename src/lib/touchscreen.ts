@@ -5,6 +5,11 @@
 import { COARSE_POINTER_QUERY } from './mobile-viewport.ts'
 
 export type MouseMode = 'absolute' | 'relative' | 'touchscreen'
+export type UsbTouchMode = 'touchscreen' | 'ipad' | 'ipad_pointer'
+
+export function usbTouchMode(hid?: { touch_mode?: UsbTouchMode; ipad_pointer?: boolean } | null): UsbTouchMode {
+  return hid?.touch_mode ?? (hid?.ipad_pointer ? 'ipad_pointer' : 'touchscreen')
+}
 
 /** Phones and tablets, where a finger is the primary pointer. */
 export function primaryTouchDevice() {

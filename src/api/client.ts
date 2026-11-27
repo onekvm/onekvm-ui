@@ -1112,6 +1112,7 @@ export interface ExtensionPackagePreview extends ExtensionSummary {
   package_name: string
   architecture: string
   bundle: boolean
+  permissions?: string[]
   packages?: ExtensionPackageContent[]
   preview_icon_data_url?: string
 }

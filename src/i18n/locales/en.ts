@@ -2133,6 +2133,10 @@ const en = {
           unknownDescription: 'This plugin requests access to this OneKVM capability. No description is available in this version.',
         },
         permissionDetails: {
+          'storage-continuous-write': {
+            label: 'Keep storage writable',
+            description: 'While installed, this plugin keeps system storage writable even when the plugin is disabled.',
+          },
           'network': {
             label: 'Network access',
             description: 'Connect to network services and listen for incoming connections.',

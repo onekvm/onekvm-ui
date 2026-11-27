@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { CircuitBoard, Cpu, Globe, Keyboard, Monitor, Network, Package, ScanLine, Settings2, ShieldAlert, ShieldCheck, Video } from '@/icons'
+import { CircuitBoard, Cpu, Globe, HardDrive, Keyboard, Monitor, Network, Package, ScanLine, Settings2, ShieldAlert, ShieldCheck, Video } from '@/icons'
 import { t } from '@/i18n/runtime'
 import IconDescriptionList from './IconDescriptionList.vue'
 import PluginDetailsSectionTitle from './PluginDetailsSectionTitle.vue'
@@ -21,6 +21,7 @@ const permissionIcons: Readonly<Record<string, Component>> = {
   'container-admin': Package,
   'host-root': ShieldCheck,
   'host-unrestricted': ShieldAlert,
+  'storage-continuous-write': HardDrive,
 }
 
 const items = computed(() => (props.permissions || []).map(id => {

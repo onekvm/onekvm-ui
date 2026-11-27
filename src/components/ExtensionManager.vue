@@ -19,6 +19,7 @@ import { currentLanguage, t } from '@/i18n/runtime'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { pluginIcon } from '@/lib/plugin-icons'
 import ExtensionDetailsModal from './ExtensionDetailsModal.vue'
+import ExtensionPermissionList from './ExtensionPermissionList.vue'
 import InstallEnableOption from './InstallEnableOption.vue'
 
 const props = defineProps<{
@@ -774,6 +775,7 @@ watch([() => props.focus, extensions], ([focus]) => {
             <div><dt>{{ t('settings.plugins.architecture', 'Architecture') }}</dt><dd>{{ uploadedPackage()!.architecture }}</dd></div>
             <div><dt>{{ t('settings.plugins.packageSize', 'Size') }}</dt><dd>{{ packageSize(stagedUpload!.size) }}</dd></div>
           </dl>
+          <ExtensionPermissionList v-if="uploadedPackage()!.permissions?.length" :permissions="uploadedPackage()!.permissions" />
           <section v-if="uploadedPackage()!.bundle && uploadedPackage()!.packages?.length" class="bundle-contents">
             <header>
               <strong>{{ t('settings.plugins.bundleContents', 'IPKS package contents') }}</strong>

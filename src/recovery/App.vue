@@ -349,7 +349,7 @@ onUnmounted(() => {
         ref="fileInput"
         class="file-input"
         type="file"
-        accept=".fwup,.img,.raucb,application/octet-stream"
+        accept=".fwup,.img,.img.gz,.img.xz,.raucb,application/octet-stream"
         @change="onFirmwareChange"
       >
       <div class="dropzone" @click="fileInput?.click()">

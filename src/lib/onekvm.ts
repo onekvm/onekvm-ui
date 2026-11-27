@@ -33,7 +33,7 @@ import { activateBrowserMicrophone } from '@/lib/microphone-access'
 import { WebRTCAudio, AudioLatencyRecovery, type AudioRecoveryReason } from '@/lib/webrtc-audio'
 import { KeyboardReportState } from '@/lib/keyboard-report-state'
 import { audioPlaybackAvailable } from '@/lib/audio-settings'
-import { encodeTouchReport, TOUCH_REPORT_TYPE, type TouchContact } from '@/lib/touchscreen'
+import { encodeTouchReport, TOUCH_REPORT_TYPE, type IpadTrackpadReport, type TouchContact } from '@/lib/touchscreen'
 
 export type ConnectionState =
   | 'idle'
@@ -510,10 +510,9 @@ class OneKVMTransport {
     if (this.send(report)) this.emitActivity('mouse')
   }
 
-  /** Touchscreen contacts; an empty list sends nothing. */
-  sendTouch(contacts: readonly TouchContact[]) {
-    const report = encodeTouchReport(contacts)
-    if (report && this.send(report)) this.emitActivity('mouse')
+  sendTouch(contacts: readonly TouchContact[], trackpad?: IpadTrackpadReport) {
+    const report = encodeTouchReport(contacts, trackpad)
+    if (report && this.send(report, trackpad !== undefined)) this.emitActivity('mouse')
   }
 
   sendGamepad(report: GamepadReport) {
@@ -1117,7 +1116,7 @@ class OneKVMTransport {
     this.unlockAudio()
   }
 
-  private send(report: Uint8Array) {
+  private send(report: Uint8Array, useControlChannel = false) {
     if (this.state.videoMode === 'mjpeg' || this.state.videoMode === 'websocket') {
 	  if (this.hidSocket?.readyState !== WebSocket.OPEN) return false
 	  try {
@@ -1128,7 +1127,7 @@ class OneKVMTransport {
 		return false
 	  }
 	}
-    const pointerReport = report[0] === 2 || report[0] === 3 || report[0] === TOUCH_REPORT_TYPE
+    const pointerReport = !useControlChannel && (report[0] === 2 || report[0] === 3 || report[0] === TOUCH_REPORT_TYPE)
     const channel = pointerReport ? this.pointer ?? this.control : this.control
     if (channel?.readyState !== 'open') return false
     channel.send(Uint8Array.from(report))

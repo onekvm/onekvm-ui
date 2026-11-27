@@ -186,6 +186,9 @@ const {
   onError: () => message.error(t('settings.mouse.saveFailed', 'Failed to save mouse settings')),
 })
 const trackpadOpen = ref(false)
+watch(touchMode, (mode) => {
+  if (mode === 'ipad_trackpad') trackpadOpen.value = false
+})
 const hideLocalCursor = ref(storedHideLocalCursor(localStorage.getItem(HIDE_LOCAL_CURSOR_KEY)))
 const displayedCrop = shallowRef<FrameArea | null>(null)
 watch(() => status.value?.identity?.message_placement, setMessagePlacement, { immediate: true })
@@ -324,6 +327,7 @@ function updateUserShortcuts(shortcuts: KeyboardShortcut[]) {
 }
 
 function closeSession() {
+  remoteConsole.value?.cancelIpadTrackpad()
   contributionGeneration += 1
   clearExtensionConsoles()
   return onekvm.close()

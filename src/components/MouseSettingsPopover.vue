@@ -5,7 +5,7 @@ import { Mouse } from '@/icons'
 import { api, type OneKVMStatus } from '@/api/client'
 import { hasPermission } from '@/build'
 import { type MouseMode } from '@/composables/useMouse'
-import { mouseModesFor, primaryTouchDevice, usbTouchMode, type UsbTouchMode } from '@/lib/touchscreen'
+import { mouseModesFor, primaryTouchDevice, supportsIpadTrackpad, usbTouchMode, type UsbTouchMode } from '@/lib/touchscreen'
 import { useAuth } from '@/composables/useAuth'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import { t } from '@/i18n/runtime'
@@ -46,11 +46,13 @@ const menuOpen = ref(false)
 const savingUsb = ref(false)
 const usbError = ref(false)
 const touchMode = computed(() => usbTouchMode(props.hid))
+const ipadTrackpad = computed(() => touchMode.value === 'ipad_trackpad')
 const usbInputOptions = computed(() => {
   const labels: Record<UsbTouchMode, string> = {
     touchscreen: t('mouse.usbTouchscreen', 'Standard touchscreen'),
     ipad: t('mouse.usbIpadTouch', 'iPad touch'),
     ipad_pointer: t('mouse.ipadPointer', 'iPad pointer compatibility'),
+    ipad_trackpad: t('mouse.usbIpadTrackpad', 'iPad trackpad'),
   }
   return (props.hid?.touch_modes ?? [])
     .filter((mode) => Object.prototype.hasOwnProperty.call(labels, mode))
@@ -183,12 +185,12 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
         <ControlPopoverHeading
           :icon="Mouse"
           :title="t('settings.mouse.title', 'Mouse')"
-          :subtitle="`${t('mouse.mode', 'Mouse mode')} · ${mouseModeLabel}`"
+          :subtitle="ipadTrackpad ? '' : `${t('mouse.mode', 'Mouse mode')} · ${mouseModeLabel}`"
         />
       </header>
       <HidHostAlert :hid="hid" anchor="mouse" />
       <div class="display-status-values">
-        <div v-if="sheet">
+        <div v-if="sheet && !ipadTrackpad">
           <span>{{ t('mouse.floatingTrackpad', 'Floating trackpad') }}</span>
           <n-switch
             :size="sheet ? 'medium' : 'small'"
@@ -204,7 +206,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             @update:value="emit('update:hideLocalCursor', $event)"
           />
         </div>
-        <div>
+        <div v-if="!ipadTrackpad">
           <span>{{ t('mouse.mode', 'Mouse mode') }}</span>
           <n-select
             v-bind="selectProps"
@@ -232,11 +234,17 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
           <n-switch :value="hid.ipad_pointer" :loading="savingUsb" :disabled="!canChangeUsb" @update:value="setUsbInput($event ? 'ipad_pointer' : 'touchscreen', true)" />
         </div>
         <p v-if="usbError" role="alert">{{ t('mouse.usbInputSaveFailed', 'Could not change USB input.') }}</p>
-        <p v-if="touchMode === 'ipad'" class="mouse-touch-hint">
+        <p v-if="ipadTrackpad || (supportsIpadTrackpad(hid) && canChangeUsb)" class="mouse-touch-hint">
+          {{ t('mouse.ipadTrackpadUsbHint', 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused.') }}
+        </p>
+        <p v-if="ipadTrackpad" class="mouse-touch-hint">
+          {{ t('mouse.ipadTrackpadHint', 'On the console, use one finger to move or tap and two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.') }}
+        </p>
+        <p v-else-if="touchMode === 'ipad'" class="mouse-touch-hint">
           {{ t('mouse.ipadZoomHint', 'On the controlled iPad, turn on Settings → Accessibility → Zoom. You can leave the screen at its normal size.') }}
         </p>
         <n-button v-if="hid && 'active_area' in hid" size="small" @click="emit('calibrate')">{{ t('mouse.calibrate', 'Calibrate active area') }}</n-button>
-        <p v-if="touchDevice && mouseMode === 'relative'" class="mouse-touch-hint">
+        <p v-if="!ipadTrackpad && touchDevice && mouseMode === 'relative'" class="mouse-touch-hint">
           {{ t('mouse.touchpadGestures', 'Tap to left-click, long-press to right-click, slide two fingers up or down to scroll. Long-press then slide, or hold a floating button and slide, to drag. Drag the handle to move the buttons.') }}
         </p>
         <template v-if="mouseMode === 'touchscreen' && touchMode === 'ipad_pointer'">
@@ -254,7 +262,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
         <p v-else-if="mouseMode === 'touchscreen' && touchMode === 'touchscreen'" class="mouse-touch-hint">
           {{ t('mouse.touchscreenHint', 'Up to 10 fingers. If the controlled device ignores touch, use Absolute mode for single-finger mouse input.') }}
         </p>
-        <div>
+        <div v-if="!ipadTrackpad">
           <span>{{ t('settings.mouse.scroll', 'Scroll interval') }}</span>
           <n-select
             v-bind="selectProps"

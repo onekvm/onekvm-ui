@@ -71,7 +71,8 @@ const video = ref<HTMLVideoElement | null>(null)
 const remoteAudio = ref<HTMLAudioElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const inputSurface = ref<HTMLElement | null>(null)
-const trackpadOn = computed(() => Boolean(props.trackpad))
+const ipadTrackpad = computed(() => props.touchMode === 'ipad_trackpad')
+const trackpadOn = computed(() => Boolean(props.trackpad) && !ipadTrackpad.value)
 const hidEnabled = computed(() => !trackpadOn.value && !props.keyboardBlocked && !displayMotion.rotating.value)
 const hidCursor = ref<string | undefined>(undefined)
 let lastPointer: { x: number; y: number } | null = null
@@ -247,7 +248,7 @@ const displayMotion = useVideoDisplayMotion({
   settled: () => { publishCanvasSize(); refreshHidCursor() },
 })
 
-const { floatingButton, floatingMove } = useMouse(
+const { floatingButton, floatingMove, cancelIpadTrackpad } = useMouse(
   inputTarget,
   toRef(props, 'mouseMode'),
   toRef(props, 'scrollInterval'),
@@ -261,7 +262,7 @@ const { floatingButton, floatingMove } = useMouse(
 // Relative mode on a phone or tablet: Left/Right buttons over the touchpad.
 const touchDevice = primaryTouchDevice()
 const touchButtonsShown = computed(() =>
-  touchDevice && props.mouseMode === 'relative' && hidEnabled.value && !props.inputSuspended)
+  touchDevice && props.mouseMode === 'relative' && !ipadTrackpad.value && hidEnabled.value && !props.inputSuspended)
 
 function updateMetadata() {
   if (!video.value) return
@@ -464,7 +465,7 @@ async function prepareTrackpadView() {
   if (viewOverflows(zoomView.scale)) sendTrackpadAbsolute(trackpadButtons.value)
 }
 
-defineExpose({ focusVideo })
+defineExpose({ focusVideo, cancelIpadTrackpad })
 
 watch(trackpadOn, (open) => {
   trackpadFramed = false

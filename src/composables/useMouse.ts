@@ -58,8 +58,11 @@ export function useMouse(
   let contactTimer = 0
   let keepaliveTimer = 0
   let lastContactSent = 0
+  let trackpadContacts = false
+  let trackpadReady = false
 
   const hidEnabled = () => enabled?.value !== false
+  const ipadTrackpad = () => touchMode?.value === 'ipad_trackpad'
   // A mouse in Touchscreen mode moves the pointer as in Absolute mode.
   const absolute = () => mode.value !== 'relative'
 
@@ -119,22 +122,28 @@ export function useMouse(
     event.pointerType === 'mouse' ? buttonBits[event.button] : 1
   )
 
-  const usesTouchscreen = (event: PointerEvent) => pointerRole(mode.value, event.pointerType) === 'contacts'
+  const usesTouchscreen = (event: PointerEvent) => pointerRole(mode.value, event.pointerType, touchMode?.value) === 'contacts'
 
   const usesTouchpad = (event: PointerEvent) => pointerRole(mode.value, event.pointerType) === 'touchpad'
 
-  const flushContacts = () => {
+  const stopContactTimers = () => {
     if (contactTimer) window.clearTimeout(contactTimer)
     contactTimer = 0
     if (keepaliveTimer) window.clearTimeout(keepaliveTimer)
     keepaliveTimer = 0
+  }
+
+  const flushContacts = (completed = false) => {
+    stopContactTimers()
     const report = contacts.report()
     if (report.length) {
       lastContactSent = performance.now()
-      onekvm.sendTouch(report)
+      const trackpadReport = trackpadContacts ? (completed ? 'release' : 'update') : undefined
+      onekvm.sendTouch(report, trackpadReport)
     }
     // OneKVM lifts held contacts when the browser goes quiet for a second.
     if (contacts.active) keepaliveTimer = window.setTimeout(flushContacts, TOUCHSCREEN_KEEPALIVE_MS)
+    else trackpadContacts = false
   }
 
   const scheduleContacts = () => {
@@ -150,11 +159,19 @@ export function useMouse(
   }
 
   const releaseContacts = () => {
-    if (contactTimer) window.clearTimeout(contactTimer)
-    contactTimer = 0
-    if (keepaliveTimer) window.clearTimeout(keepaliveTimer)
-    keepaliveTimer = 0
-    if (contacts.cancel()) flushContacts()
+    stopContactTimers()
+    if (!contacts.cancel()) return
+    if (trackpadContacts || ipadTrackpad()) {
+      contacts.report()
+      if (trackpadContacts && ipadTrackpad()) onekvm.sendTouch([], 'cancel')
+      trackpadContacts = false
+      return
+    }
+    flushContacts()
+  }
+
+  const cancelIpadTrackpad = () => {
+    if (trackpadContacts) releaseContacts()
   }
 
   const releasePageKey = () => {
@@ -200,6 +217,7 @@ export function useMouse(
 
   const touchscreenDown = (event: PointerEvent) => {
     event.preventDefault()
+    if (ipadTrackpad() && !trackpadReady) return
     if (contacts.has(event.pointerId) || ipadTouch.has(event.pointerId) || !video.value) return
     // A finger that lands outside the picture is not a contact.
     const point = coordinates(event.clientX, event.clientY)
@@ -221,7 +239,10 @@ export function useMouse(
       return
     }
     flushPendingContacts()
-    if (contacts.down(event.pointerId, point.x, point.y)) flushContacts()
+    if (contacts.down(event.pointerId, point.x, point.y)) {
+      trackpadContacts = ipadTrackpad()
+      flushContacts()
+    }
   }
 
   const touchscreenMove = (event: PointerEvent) => {
@@ -255,6 +276,10 @@ export function useMouse(
     }
     if (!contacts.has(event.pointerId)) return
     event.preventDefault()
+    if (trackpadContacts && event.type !== 'pointerup') {
+      releaseContacts()
+      return
+    }
     let moved = false
     if (event.type === 'pointerup' && video.value) {
       const point = coordinates(event.clientX, event.clientY)
@@ -264,7 +289,7 @@ export function useMouse(
     if (moved) flushContacts()
     else flushPendingContacts()
     contacts.up(event.pointerId)
-    flushContacts()
+    flushContacts(true)
   }
 
   const clearHoldTimer = () => {
@@ -382,6 +407,7 @@ export function useMouse(
 
   const pointerMove = (event: PointerEvent) => {
     if (!hidEnabled()) return
+    if (ipadTrackpad() && event.pointerType === 'mouse') return
     if (usesTouchscreen(event)) {
       touchscreenMove(event)
       return
@@ -427,6 +453,10 @@ export function useMouse(
 
   const pointerDown = (event: PointerEvent) => {
     if (!hidEnabled()) return
+    if (ipadTrackpad() && event.pointerType === 'mouse') {
+      eventTarget()?.focus({ preventScroll: true })
+      return
+    }
     if (usesTouchscreen(event)) {
       touchscreenDown(event)
       return
@@ -498,6 +528,7 @@ export function useMouse(
   const wheel = (event: WheelEvent) => {
     if (!hidEnabled()) return
     event.preventDefault()
+    if (ipadTrackpad()) return
     const now = performance.now()
     if (now - lastScroll < scrollInterval.value) return
     lastScroll = now
@@ -523,7 +554,7 @@ export function useMouse(
   }
 
   const lostCapture = (event: PointerEvent) => {
-    if (ipadTouch.has(event.pointerId)) {
+    if (ipadTouch.has(event.pointerId) || (trackpadContacts && contacts.has(event.pointerId))) {
       touchscreenUp(event)
     } else if (contacts.has(event.pointerId)) {
       contacts.up(event.pointerId)
@@ -545,6 +576,7 @@ export function useMouse(
     if (!target || !hidEnabled()) return
     target.addEventListener('pointerdown', pointerDown)
     target.addEventListener('pointermove', pointerMove)
+    target.addEventListener('blur', cancelIpadTrackpad)
     window.addEventListener('pointerup', pointerUp, true)
     target.addEventListener('lostpointercapture', lostCapture)
     window.addEventListener('pointercancel', pointerUp, true)
@@ -560,6 +592,7 @@ export function useMouse(
     removeListeners = () => {
       target.removeEventListener('pointerdown', pointerDown)
       target.removeEventListener('pointermove', pointerMove)
+      target.removeEventListener('blur', cancelIpadTrackpad)
       window.removeEventListener('pointerup', pointerUp, true)
       target.removeEventListener('lostpointercapture', lostCapture)
       window.removeEventListener('pointercancel', pointerUp, true)
@@ -575,6 +608,11 @@ export function useMouse(
     }
   }
 
+  const unsubscribeTransport = onekvm.subscribe((state) => {
+    trackpadReady = state.controlReady && state.connection === 'connected'
+    if (!trackpadReady) cancelIpadTrackpad()
+  })
+
   watch([mode, () => rotation?.value, () => crop?.value, () => touchMode?.value, () => ipadPageSwipe?.value], () => {
     releaseButtons()
     if (document.pointerLockElement) void document.exitPointerLock()
@@ -587,6 +625,7 @@ export function useMouse(
   }, { immediate: true, flush: 'post' })
   onBeforeUnmount(() => {
     removeListeners()
+    unsubscribeTransport()
     if (moveTimer) window.clearTimeout(moveTimer)
     releaseButtons()
   })
@@ -604,5 +643,5 @@ export function useMouse(
     moveTouchpadCursor(dx, dy)
   }
 
-  return { floatingButton, floatingMove }
+  return { floatingButton, floatingMove, cancelIpadTrackpad }
 }

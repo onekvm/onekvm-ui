@@ -71,10 +71,11 @@ class FakePeer {
   onconnectionstatechange: (() => void) | null = null
   preferred: { mimeType: string }[] = []
   control: ReturnType<FakePeer['createDataChannel']> | null = null
+  pointer: ReturnType<FakePeer['createDataChannel']> | null = null
   constructor() { peers.push(this) }
   addEventListener() {}
   removeEventListener() {}
-  createDataChannel() {
+  createDataChannel(label: string) {
     const channel = {
       binaryType: '', readyState: 'connecting',
       onopen: null as (() => void) | null,
@@ -84,7 +85,8 @@ class FakePeer {
       send(report: Uint8Array) { this.sent.push(new Uint8Array(report)) },
       close() { this.readyState = 'closed'; this.onclose?.() },
     }
-    this.control = channel
+    if (label === 'control') this.control = channel
+    if (label === 'pointer') this.pointer = channel
     return channel
   }
   addTransceiver(kind: string) {
@@ -109,6 +111,7 @@ class FakePeer {
     this.onconnectionstatechange?.()
     this.control!.readyState = 'open'
     this.control!.onopen?.()
+    if (this.pointer) this.pointer.readyState = 'open'
     this.ontrack?.({ track: { kind: 'video' } })
   }
   getReceivers() { return [] }
@@ -150,7 +153,7 @@ try {
   const snapshot = (value: string) => ({ video: { codec: value, actual_codec: telemetryCodec }, audio: { enabled: false, channels: 'stereo' } })
   statusEvents.waitForStatus = async () => snapshot('h264')
   api.getStatus = async () => { statusReads += 1; return snapshot(codec) }
-  api.getWebRTCIce = async () => ({ ice_servers: [] })
+  api.getWebRTCIce = async () => ({ ice_servers: [], hid_pointer_channel: true })
   api.getConfigSchema = async () => ({ capabilities: { audio: false } })
   const closedSessions: string[] = []
   api.closeWebRTCSession = async (id: string) => { closedSessions.push(id) }
@@ -192,6 +195,25 @@ try {
   assert.deepEqual(ledReports.at(-1), { known: true, capsLock: true, numLock: true, scrollLock: true })
   onekvm.sendKeyboard([57])
   assert.equal(oldPeer.control!.sent.length, 1, 'WebRTC HID input must still use its data channel')
+  const touching = [{ id: 0, flags: 1, x: 20, y: 30 }]
+  const lifted = [{ ...touching[0]!, flags: 0 }]
+  onekvm.sendTouch(touching)
+  onekvm.sendTouch(lifted)
+  onekvm.sendTouch(touching, 'update')
+  onekvm.sendTouch(lifted, 'release')
+  onekvm.sendTouch(touching, 'update')
+  onekvm.sendTouch([], 'cancel')
+  assert.deepEqual(oldPeer.pointer!.sent.map((report) => [...report]), [
+    [5, 1, 0, 1, 20, 0, 30, 0],
+    [5, 1, 0, 0, 20, 0, 30, 0],
+  ])
+  assert.deepEqual(oldPeer.control!.sent.slice(1).map((report) => [...report]), [
+    [5, 1, 0, 1, 20, 0, 30, 0],
+    [5, 0x81, 0, 0, 20, 0, 30, 0],
+    [5, 1, 0, 1, 20, 0, 30, 0],
+    [5, 0],
+  ])
+  assert.deepEqual(sockets[0]!.sent, [], 'WebRTC must not send duplicate touch input via the HID WebSocket')
 
   // A dropped notification socket must not interrupt the video or HID input.
   const droppedSocket = sockets[0]!
@@ -355,6 +377,9 @@ try {
   const mjpegSocket = sockets.at(-1)!
   onekvm.sendKeyboard([4])
   assert.equal(mjpegSocket.sent.length, 1, 'MJPEG input uses the HID WebSocket')
+  onekvm.sendTouch(touching, 'update')
+  onekvm.sendTouch([], 'cancel')
+  assert.deepEqual(mjpegSocket.sent.slice(1), [Uint8Array.of(5, 1, 0, 1, 20, 0, 30, 0), Uint8Array.of(5, 0)])
   const socketsBeforeDrop = sockets.length
   mjpegSocket.close()
   assert.equal(state?.connection, 'connected', 'A dropped HID socket keeps the video session')

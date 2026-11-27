@@ -9,6 +9,7 @@ import {
   parseMouseMode,
   parseTouchButtonsPosition,
   pointerRole,
+  supportsIpadTrackpad,
   usbTouchMode,
 } from '../src/lib/touchscreen.ts'
 
@@ -32,6 +33,9 @@ assert.equal(parseMouseMode('other', false), 'absolute')
 assert.equal(usbTouchMode(null), 'touchscreen')
 assert.equal(usbTouchMode({ ipad_pointer: true }), 'ipad_pointer')
 assert.equal(usbTouchMode({ touch_mode: 'ipad', ipad_pointer: true }), 'ipad')
+assert.equal(supportsIpadTrackpad({ touch_modes: ['touchscreen', 'ipad', 'ipad_pointer'] }), false)
+assert.equal(usbTouchMode({ touch_mode: 'ipad_trackpad' }), 'touchscreen')
+assert.equal(usbTouchMode({ touch_mode: 'ipad_trackpad', touch_modes: ['touchscreen', 'ipad_trackpad'] }), 'ipad_trackpad')
 
 // Each mode gives fingers their own behaviour; a mouse follows the mode.
 assert.equal(pointerRole('absolute', 'touch'), 'direct')
@@ -41,6 +45,8 @@ assert.equal(pointerRole('touchscreen', 'pen'), 'contacts')
 assert.equal(pointerRole('relative', 'pen'), 'direct')
 for (const mode of ['absolute', 'relative', 'touchscreen'] as const) {
   assert.equal(pointerRole(mode, 'mouse'), 'mouse')
+  assert.equal(pointerRole(mode, 'touch', 'ipad_trackpad'), 'contacts')
+  assert.equal(pointerRole(mode, 'pen', 'ipad_trackpad'), 'contacts')
 }
 
 // One finger: touching while down, lifted once, then nothing to send.
@@ -142,7 +148,7 @@ assert.deepEqual(contacts.report(), [])
 assert.equal(contacts.down(3, 30, 30), true)
 assert.deepEqual(contacts.report(), [{ id: 0, flags: 1, x: 30, y: 30 }])
 
-// Report bytes: [5, n, n × (id, flags, x LE, y LE)]; never empty.
+// Legacy reports use [5, n, n × (id, flags, x LE, y LE)].
 assert.equal(encodeTouchReport([]), null)
 assert.deepEqual(
   [...encodeTouchReport([{ id: 0, flags: 1, x: 0x1234, y: 0x7fff }])!],
@@ -159,6 +165,12 @@ const many = Array.from({ length: 12 }, (_, id) => ({ id, flags: 1, x: id, y: id
 const capped = encodeTouchReport(many)!
 assert.equal(capped[1], TOUCHSCREEN_MAX_CONTACTS)
 assert.equal(capped.length, 2 + TOUCHSCREEN_MAX_CONTACTS * 6)
+
+// Trackpad completion is distinct from a legacy lift and from cancellation.
+const lifted = [{ id: 0, flags: 0, x: 7, y: 9 }]
+assert.deepEqual(encodeTouchReport(lifted), Uint8Array.of(5, 1, 0, 0, 7, 0, 9, 0))
+assert.deepEqual(encodeTouchReport(lifted, 'release'), Uint8Array.of(5, 0x81, 0, 0, 7, 0, 9, 0))
+assert.deepEqual(encodeTouchReport([], 'cancel'), Uint8Array.of(5, 0))
 
 // Paging mode waits for a lift before clicking or paging.
 const ipad = new IpadTouchGesture()

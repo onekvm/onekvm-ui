@@ -2985,7 +2985,6 @@ const en = {
       downloadReconnecting: 'Reconnecting to download progress. The device continues downloading.',
       downloadFilenameMismatch: 'The URL file name “{url}” differs from the server file name “{server}”. Download continues and saves as “{name}”. After completion, use Rename in Device files to change the name.',
       downloadURL: 'Download URL (HTTP/HTTPS)',
-      downloadURLUpgraded: 'The HTTP download link was changed to HTTPS before starting the download.',
       downloadFileName: 'File name',
       invalidDownloadURL: 'Enter a valid HTTP or HTTPS URL.',
       invalidDownloadName: 'Enter an ISO file name without directory separators.',

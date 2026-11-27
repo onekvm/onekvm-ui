@@ -2989,7 +2989,6 @@ const zh_tw = {
       downloadReconnecting: '正在重新連線下載進度，裝置仍在繼續下載。',
       downloadFilenameMismatch: '連結檔案名稱「{url}」與伺服器檔案名稱「{server}」不同。本次使用「{name}」儲存，下載不會暫停。若要改用伺服器檔案名稱，完成後在裝置檔案中點擊「重新命名」。',
       downloadURL: '下載連結 (HTTP/HTTPS)',
-      downloadURLUpgraded: '下載連結使用了 HTTP，已在開始下載前自動改為 HTTPS。',
       downloadFileName: '檔案名稱',
       invalidDownloadURL: '請輸入有效的 HTTP 或 HTTPS 連結。',
       invalidDownloadName: '請輸入以 .iso 結尾、不含目錄分隔符號的檔案名稱。',

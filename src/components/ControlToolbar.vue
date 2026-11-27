@@ -1994,7 +1994,10 @@ onBeforeUnmount(() => {
               :data-state="screenState"
               :aria-label="deviceStateLabel(t('screen.title', 'Screen'), screenState)"
             >
-              <template #icon><span class="calibration-icon"><Monitor /><span v-if="areaAdjusted" class="calibration-mark" role="img" :aria-label="t('mouse.cropActive', 'Screen cropped')" :title="t('mouse.cropActive', 'Screen cropped')"><CalibrationMark :size="9" /></span></span></template>
+              <template #icon>
+                <Monitor />
+                <span v-if="areaAdjusted" class="calibration-mark" role="img" :aria-label="t('mouse.cropActive', 'Screen cropped')" :title="t('mouse.cropActive', 'Screen cropped')"><CalibrationMark :size="9" /></span>
+              </template>
               <span class="device-led" />
               <span class="toolbar-action-label">{{ t('screen.title', 'Screen') }}</span>
             </n-button>
@@ -2046,7 +2049,10 @@ onBeforeUnmount(() => {
               :aria-label="deviceStateLabel(t('mouse.title', 'Mouse'), inputState)"
               :disabled="pipActive"
             >
-              <template #icon><span class="calibration-icon"><MousePointer2 /><span v-if="areaAdjusted && mouseMode !== 'relative'" class="calibration-mark" role="img" :aria-label="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')" :title="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')"><CalibrationMark :size="9" /></span></span></template>
+              <template #icon>
+                <MousePointer2 />
+                <span v-if="areaAdjusted && mouseMode !== 'relative'" class="calibration-mark" role="img" :aria-label="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')" :title="t('mouse.pointerAdjusted', 'Pointer coordinates adjusted')"><CalibrationMark :size="9" /></span>
+              </template>
               <span ref="mouseLed" class="device-led" />
               <span class="toolbar-action-label">{{ t('mouse.title', 'Mouse') }}</span>
             </n-button>
@@ -2693,6 +2699,5 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.calibration-icon { display: inline-flex; position: relative; }
 .calibration-mark { position: absolute; top: -4px; right: -6px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; color: var(--n-color, white); background: var(--n-text-color, #333); pointer-events: none; }
 </style>

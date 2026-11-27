@@ -238,7 +238,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
           {{ t('mouse.ipadTrackpadUsbHint', 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused. To use the keyboard on the iPad, switch to iPad pointer compatibility.') }}
         </p>
         <p v-if="ipadTrackpad" class="mouse-touch-hint">
-          {{ t('mouse.ipadTrackpadHint', 'Slide to move the iPad pointer or tap to click. To drag an item, move the pointer onto it, hold still for half a second, then slide and release. With a mouse, hold the left button to perform the same gestures. Use two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.') }}
+          {{ t('mouse.ipadTrackpadHint', 'Slide to move the iPad pointer or tap to click. To drag an item, move the pointer onto it, hold still for half a second, then slide and release. To pick up an image, hold for a full second before sliding. With a mouse, hold the left button to perform the same gestures. Use two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.') }}
         </p>
         <p v-else-if="touchMode === 'ipad'" class="mouse-touch-hint">
           {{ t('mouse.ipadZoomHint', 'On the controlled iPad, turn on Settings → Accessibility → Zoom. You can leave the screen at its normal size.') }}

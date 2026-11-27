@@ -235,7 +235,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
         </div>
         <p v-if="usbError" role="alert">{{ t('mouse.usbInputSaveFailed', 'Could not change USB input.') }}</p>
         <p v-if="ipadTrackpad || (supportsIpadTrackpad(hid) && canChangeUsb)" class="mouse-touch-hint">
-          {{ t('mouse.ipadTrackpadUsbHint', 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused.') }}
+          {{ t('mouse.ipadTrackpadUsbHint', 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused. To use the keyboard on the iPad, switch to iPad pointer compatibility.') }}
         </p>
         <p v-if="ipadTrackpad" class="mouse-touch-hint">
           {{ t('mouse.ipadTrackpadHint', 'On the console, use one finger to move or tap and two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.') }}

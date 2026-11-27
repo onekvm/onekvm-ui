@@ -218,6 +218,7 @@ export function useMouse(
   const touchscreenDown = (event: PointerEvent) => {
     event.preventDefault()
     if (ipadTrackpad() && !trackpadReady) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     if (contacts.has(event.pointerId) || ipadTouch.has(event.pointerId) || !video.value) return
     // A finger that lands outside the picture is not a contact.
     const point = coordinates(event.clientX, event.clientY)
@@ -407,8 +408,11 @@ export function useMouse(
 
   const pointerMove = (event: PointerEvent) => {
     if (!hidEnabled()) return
-    if (ipadTrackpad() && event.pointerType === 'mouse') return
     if (usesTouchscreen(event)) {
+      if (event.pointerType === 'mouse' && !(event.buttons & 1) && contacts.has(event.pointerId)) {
+        releaseContacts()
+        return
+      }
       touchscreenMove(event)
       return
     }
@@ -453,10 +457,6 @@ export function useMouse(
 
   const pointerDown = (event: PointerEvent) => {
     if (!hidEnabled()) return
-    if (ipadTrackpad() && event.pointerType === 'mouse') {
-      eventTarget()?.focus({ preventScroll: true })
-      return
-    }
     if (usesTouchscreen(event)) {
       touchscreenDown(event)
       return

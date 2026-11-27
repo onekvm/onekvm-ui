@@ -476,7 +476,7 @@ const zh_tw = {
       usbIpadTouch: 'iPad 觸控',
       usbIpadTrackpad: 'iPad 觸控板',
       ipadTrackpadUsbHint: '進入或退出 iPad 觸控板模式時，USB 會重新連線。此模式下，一般滑鼠輸入、USB 音訊、相機和遊戲控制器會暫停使用。若要在 iPad 上使用鍵盤，請切換至「iPad 指標相容模式」。',
-      ipadTrackpadHint: '在控制台畫面上，單指移動或點按，雙指捲動或捏合。iPad 無需開啟輔助使用中的縮放。',
+      ipadTrackpadHint: '單指滑動可移動 iPad 指標，輕點可點按。拖曳物件時，先把指標移到物件上，按住半秒，再滑動並放開。使用滑鼠時，按住左鍵可做相同手勢。雙指可捲動或捏合縮放。iPad 無需開啟輔助使用中的縮放。',
       ipadZoomHint: '在受控 iPad 上開啟「設定 → 輔助使用 → 縮放」。畫面可維持原來的大小。',
       ipadTouchHint: '在 iPad 鎖定畫面上，從底部橫條向上滑。如果未開啟密碼輸入畫面，請用虛擬鍵盤按空白鍵。只有第一根手指控制 iPad。',
       ipadPageSwipe: 'iPad 單指翻頁',

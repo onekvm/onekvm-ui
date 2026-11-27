@@ -45,6 +45,7 @@ assert.equal(pointerRole('touchscreen', 'pen'), 'contacts')
 assert.equal(pointerRole('relative', 'pen'), 'direct')
 for (const mode of ['absolute', 'relative', 'touchscreen'] as const) {
   assert.equal(pointerRole(mode, 'mouse'), 'mouse')
+  assert.equal(pointerRole(mode, 'mouse', 'ipad_trackpad'), 'contacts')
   assert.equal(pointerRole(mode, 'touch', 'ipad_trackpad'), 'contacts')
   assert.equal(pointerRole(mode, 'pen', 'ipad_trackpad'), 'contacts')
 }

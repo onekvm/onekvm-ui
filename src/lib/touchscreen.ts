@@ -43,8 +43,9 @@ export function parseMouseMode(stored: string | null, touchDevice: boolean): Mou
 export type PointerRole = 'mouse' | 'direct' | 'touchpad' | 'contacts'
 
 export function pointerRole(mode: MouseMode, pointerType: string, usbMode?: UsbTouchMode): PointerRole {
+  if (usbMode === 'ipad_trackpad') return 'contacts'
   if (pointerType === 'mouse') return 'mouse'
-  if (mode === 'touchscreen' || usbMode === 'ipad_trackpad') return 'contacts'
+  if (mode === 'touchscreen') return 'contacts'
   if (mode === 'relative' && pointerType === 'touch') return 'touchpad'
   return 'direct'
 }

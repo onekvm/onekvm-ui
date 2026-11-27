@@ -476,7 +476,7 @@ const en = {
       usbIpadTouch: 'iPad touch',
       usbIpadTrackpad: 'iPad trackpad',
       ipadTrackpadUsbHint: 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused. To use the keyboard on the iPad, switch to iPad pointer compatibility.',
-      ipadTrackpadHint: 'On the console, use one finger to move or tap and two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.',
+      ipadTrackpadHint: 'Slide to move the iPad pointer or tap to click. To drag an item, move the pointer onto it, hold still for half a second, then slide and release. With a mouse, hold the left button to perform the same gestures. Use two fingers to scroll or pinch. The iPad’s Accessibility Zoom can stay off.',
       ipadZoomHint: 'On the controlled iPad, turn on Settings → Accessibility → Zoom. You can leave the screen at its normal size.',
       ipadTouchHint: 'On the iPad Lock Screen, swipe up from the bottom bar. If the passcode screen stays closed, press Space on the virtual keyboard. Only the first finger controls the iPad.',
       ipadPageSwipe: 'iPad one-finger paging',

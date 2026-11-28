@@ -844,6 +844,7 @@ export interface ResourceHistory {
 
 export interface SystemProcess {
   pid: number
+  parent_pid?: number
   name: string
   start_time: string
   memory_bytes: number

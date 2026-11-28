@@ -186,8 +186,15 @@ const {
   onError: () => message.error(t('settings.mouse.saveFailed', 'Failed to save mouse settings')),
 })
 const trackpadOpen = ref(false)
-watch(touchMode, (mode) => {
+watch(touchMode, (mode, _previous, onCleanup) => {
   if (mode === 'ipad_trackpad') trackpadOpen.value = false
+  if (mode === 'ipad') {
+    const hint = message.info(
+      () => t('mouse.ipadZoomHint', 'To use iPad touch, turn on Zoom on the controlled iPad under Settings → Accessibility → Zoom. The screen can stay at its normal size.'),
+      { duration: 8000, closable: true },
+    )
+    onCleanup(() => hint.destroy())
+  }
 })
 const hideLocalCursor = ref(storedHideLocalCursor(localStorage.getItem(HIDE_LOCAL_CURSOR_KEY)))
 const displayedCrop = shallowRef<FrameArea | null>(null)

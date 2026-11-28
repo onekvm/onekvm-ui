@@ -2137,6 +2137,10 @@ const zh_tw = {
           unknownDescription: '此外掛程式申請使用該 OneKVM 核心能力，目前版本暫無對應說明。',
         },
         permissionDetails: {
+          'storage-transaction-write': {
+            label: '按需寫入儲存空間',
+            description: '啟用後，此外掛可以短暫開啟系統儲存空間寫入，以儲存自身資料。',
+          },
           'storage-continuous-write': {
             label: '持續寫入儲存空間',
             description: '安裝後，即使停用此外掛，系統儲存空間仍保持可寫。',

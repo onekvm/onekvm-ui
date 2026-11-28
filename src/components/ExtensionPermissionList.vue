@@ -22,6 +22,7 @@ const permissionIcons: Readonly<Record<string, Component>> = {
   'host-root': ShieldCheck,
   'host-unrestricted': ShieldAlert,
   'storage-continuous-write': HardDrive,
+  'storage-transaction-write': HardDrive,
 }
 
 const items = computed(() => (props.permissions || []).map(id => {

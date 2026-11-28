@@ -2132,6 +2132,10 @@ const zh = {
           unknownDescription: '此插件申请使用该 OneKVM 核心能力，当前版本暂无对应说明。',
         },
         permissionDetails: {
+          'storage-transaction-write': {
+            label: '按需写入存储',
+            description: '启用后，此插件可以短暂开启系统存储写入以保存自身数据。',
+          },
           'storage-continuous-write': {
             label: '持续写入存储',
             description: '安装后，即使停用此插件，系统存储仍保持可写。',

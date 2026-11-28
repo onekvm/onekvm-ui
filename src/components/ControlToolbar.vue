@@ -733,12 +733,7 @@ function refreshHideEdge() {
       hideEdge.value = null
       return
     }
-    hideEdge.value = launcherHideEdge(
-      launcherPos.value.x,
-      launcherPos.value.y,
-      viewport.value.width,
-      viewport.value.height,
-    )
+    hideEdge.value = launcherHideEdge(launcherPos.value.x, viewport.value.width)
     return
   }
   if (

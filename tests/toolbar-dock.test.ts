@@ -18,6 +18,7 @@ import {
   toolbarHideOffset,
   toolbarRevealHotspot,
   TOOLBAR_HIDE_PEEK_PX,
+  TOOLBAR_LAUNCHER_PEEK_PX,
   TOOLBAR_LAUNCHER_PX,
   TOOLBAR_REVEAL_HIT_PX,
   toolbarMenuPlacement,
@@ -88,11 +89,17 @@ assert.equal(floatingToolbarHideEdge(80, 40, 400, 42, 1280, 800), 'top')
 assert.equal(floatingToolbarHideEdge(200, 200, 400, 42, 1280, 800), null)
 assert.equal(floatingToolbarHideEdge(40, 200, 80, 400, 1280, 800), 'left')
 
-assert.equal(launcherHideEdge(200, 200, 390, 844), null)
-assert.equal(launcherHideEdge(390 - 48 - 16, 844 - 48 - 16, 390, 844), null)
-assert.equal(launcherHideEdge(390 - 48, 400, 390, 844), 'right')
-assert.equal(launcherHideEdge(0, 400, 390, 844), 'left')
-assert.equal(launcherHideEdge(200, 0, 390, 844), 'top')
+assert.equal(launcherHideEdge(200, 390), null)
+assert.equal(launcherHideEdge(390 - 48 - 16, 390), null)
+for (const [x, side] of [[0, 'left'], [8, 'left'], [334, 'right'], [342, 'right']] as const) {
+  const edge = launcherHideEdge(x, 390)
+  assert.equal(edge, side)
+  for (const y of [0, 400, 796]) {
+    const offset = toolbarHideOffset(edge, x, y, 48, 48, 390, 844, TOOLBAR_LAUNCHER_PEEK_PX)
+    assert.equal(offset.y, 0)
+    assert.equal(toolbarRevealHotspot(edge, x, y, 48, 48, 390, 844, 48).top, y)
+  }
+}
 
 const hideTop = toolbarHideOffset('top', 200, 40, 400, 42, 1280, 800)
 assert.equal(hideTop.x, 0)

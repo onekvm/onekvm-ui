@@ -185,25 +185,12 @@ export function floatingToolbarHideEdge(
 
 export function launcherHideEdge(
   x: number,
-  y: number,
   viewportWidth: number,
-  viewportHeight: number,
   size = TOOLBAR_LAUNCHER_PX,
-): ToolbarHideEdge | null {
-  const distances = {
-    top: y,
-    bottom: viewportHeight - (y + size),
-    left: x,
-    right: viewportWidth - (x + size),
-  }
-  let edge: ToolbarHideEdge | null = null
-  let nearest = TOOLBAR_LAUNCHER_HIDE_PX
-  for (const name of ['top', 'bottom', 'left', 'right'] as const) {
-    if (distances[name] > nearest) continue
-    nearest = distances[name]
-    edge = name
-  }
-  return edge
+): 'left' | 'right' | null {
+  const right = viewportWidth - (x + size)
+  if (Math.min(x, right) > TOOLBAR_LAUNCHER_HIDE_PX) return null
+  return x < right ? 'left' : 'right'
 }
 
 export function toolbarHideOffset(

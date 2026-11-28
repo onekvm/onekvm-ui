@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { isCloudHosted, serviceURL } from '@/api/service-url'
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import type { InputInst } from 'naive-ui'
 import { ChevronDown, ChevronLeft, ChevronRight, Circle, CircleCheck, Languages, LogIn, Settings2 } from '@/icons'
 
 import type { DeviceLanguage, NetworkConfig, SetupSystemSettings } from '@/api/client'
@@ -15,7 +16,7 @@ import {
   withManagementVLAN,
 } from '@/lib/network'
 import { timezones } from '@/lib/timezones'
-import { PHONE_UI_QUERY } from '@/lib/mobile-viewport'
+import { COARSE_POINTER_QUERY, PHONE_UI_QUERY } from '@/lib/mobile-viewport'
 import { useOneKVMTheme } from '@/theme/runtime'
 import {
   clearRememberedLogin,
@@ -58,6 +59,11 @@ const confirmPassword = ref('')
 const setupPage = ref<'menu' | 'account' | 'network' | 'region'>('menu')
 const setupMedia = window.matchMedia(PHONE_UI_QUERY)
 const phoneSetup = shallowRef(setupMedia.matches)
+const loginMedia = window.matchMedia(`${PHONE_UI_QUERY}, ${COARSE_POINTER_QUERY}`)
+const mobileLogin = shallowRef(loginMedia.matches)
+const loginScreen = useTemplateRef<HTMLElement>('loginScreen')
+const passwordInput = useTemplateRef<InputInst>('passwordInput')
+
 const desktopSetupStep = shallowRef<1 | 2 | 3>(1)
 const setupMotion = ref<'ios-push' | 'ios-pop'>('ios-push')
 const setupNetwork = ref(defaultNetworkConfig())
@@ -196,6 +202,29 @@ watch(
   },
   { immediate: true },
 )
+
+function syncLoginLayout() {
+  mobileLogin.value = loginMedia.matches
+}
+
+watch([loginScreen, mobileLogin], ([screen, mobile], _, onCleanup) => {
+  const viewport = window.visualViewport
+  if (!screen || !mobile || !viewport) return
+  // The software keyboard can shrink the visual viewport without changing 100dvh.
+  const resize = () => screen.style.setProperty('--auth-viewport-height', `${viewport.height}px`)
+  resize()
+  viewport.addEventListener('resize', resize)
+  onCleanup(() => {
+    viewport.removeEventListener('resize', resize)
+    screen.style.removeProperty('--auth-viewport-height')
+  })
+})
+
+function onUsernameEnter(event: KeyboardEvent) {
+  if (!mobileLogin.value || event.isComposing) return
+  event.preventDefault()
+  passwordInput.value?.focus()
+}
 
 async function submit() {
   if (busy.value || !username.value || !password.value) return
@@ -394,6 +423,7 @@ function onEdgeEnd(event: TouchEvent) {
 
 onMounted(() => {
   setupMedia.addEventListener('change', onSetupViewportChange)
+  loginMedia.addEventListener('change', syncLoginLayout)
   history.replaceState({ ...(history.state || {}), onekvmSetupRoot: true }, '')
   window.addEventListener('popstate', onSetupPop)
   window.addEventListener('touchstart', onEdgeStart, { passive: true })
@@ -403,6 +433,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   setupMedia.removeEventListener('change', onSetupViewportChange)
+  loginMedia.removeEventListener('change', syncLoginLayout)
   window.removeEventListener('popstate', onSetupPop)
   window.removeEventListener('touchstart', onEdgeStart)
   window.removeEventListener('touchmove', onEdgeMove)
@@ -648,7 +679,7 @@ onUnmounted(() => {
     </form>
   </main>
 
-  <main v-else-if="auth.required && !auth.authenticated" class="auth-screen">
+  <main v-else-if="auth.required && !auth.authenticated" ref="loginScreen" class="auth-screen" :class="{ 'auth-login-mobile': mobileLogin }">
     <div class="auth-login">
       <form v-if="mfaPending" class="auth-panel" @submit.prevent="submitMfa">
         <div class="auth-panel-topline">
@@ -670,10 +701,10 @@ onUnmounted(() => {
             />
           </n-form-item>
           <n-form-item v-if="selected?.type === 'totp'" :label="t('auth.totpCode', 'Authenticator code')">
-            <n-input v-model:value="totpCode" maxlength="6" autocomplete="one-time-code" autofocus />
+            <n-input v-model:value="totpCode" maxlength="6" :input-props="{ autocomplete: 'one-time-code', inputmode: 'numeric' }" :autofocus="!mobileLogin" />
           </n-form-item>
           <n-form-item v-else-if="selected?.type === 'backup'" :label="t('auth.recoveryCode', 'Recovery code')">
-            <n-input v-model:value="backupCode" maxlength="8" autocomplete="one-time-code" autofocus />
+            <n-input v-model:value="backupCode" maxlength="8" :input-props="{ autocomplete: 'one-time-code' }" :autofocus="!mobileLogin" />
           </n-form-item>
           <p v-else-if="selected?.type === 'plugin'" class="auth-mfa-help">
             {{ selected.id === 'cloud'
@@ -690,7 +721,7 @@ onUnmounted(() => {
           {{ t('auth.cancelVerify', 'Cancel verification') }}
         </n-button>
       </form>
-      <form v-else class="auth-panel" @submit.prevent="submit">
+      <form v-else class="auth-panel auth-credentials" @submit.prevent="submit">
         <div class="auth-panel-topline">
           <div class="auth-brand">
             <img class="auth-logo" :src="logoSource" alt="OneKVM" />
@@ -709,17 +740,19 @@ onUnmounted(() => {
             <n-input
               v-model:value="username"
               :placeholder="t('auth.placeholderUsername', 'Enter your username')"
-              autocomplete="username"
-              autofocus
+              :input-props="{ autocomplete: 'username', autocapitalize: 'none', spellcheck: false, enterkeyhint: 'next' }"
+              :autofocus="!mobileLogin"
+              @keydown.enter="onUsernameEnter"
             />
           </n-form-item>
           <n-form-item :label="t('auth.password', 'Password')">
             <n-input
+              ref="passwordInput"
               v-model:value="password"
               type="password"
               :placeholder="t('auth.placeholderPassword', 'Enter your password')"
               show-password-on="click"
-              autocomplete="current-password"
+              :input-props="{ autocomplete: 'current-password', enterkeyhint: 'go' }"
               @keydown.enter.prevent="submit"
             />
           </n-form-item>

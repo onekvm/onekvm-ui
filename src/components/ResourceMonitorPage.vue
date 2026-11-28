@@ -5,6 +5,7 @@ import {
   api,
   extensionTranslation,
   type ExtensionSummary,
+  type OneKVMConfig,
   type ResourceHistory,
   type ServiceResourceUsage,
 } from '@/api/client'
@@ -18,17 +19,24 @@ import {
   type ResourceServiceSortKey,
   type ResourceServiceStatusFilter,
 } from '@/lib/resource-services'
+import { usbEndpointUse, type USBGadget } from '@/lib/usb-capacity'
 
 import ResourceChart, { type ResourceChartSeries } from './ResourceChart.vue'
 import DnsCacheList from './DnsCacheList.vue'
 import NetworkSocketList from './NetworkSocketList.vue'
 import SystemProcessList from './SystemProcessList.vue'
+import USBEndpointUsage from './USBEndpointUsage.vue'
 
-const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean }>()
+const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean; gadget?: USBGadget }>()
 
 const activeTab = ref('overview')
 const history = ref<ResourceHistory | null>(null)
 const error = ref('')
+const usbConfig = ref<Pick<OneKVMConfig, 'usb' | 'audio'> | null>()
+const usbUsage = computed(() => {
+  if (!usbConfig.value) return undefined
+  return usbEndpointUse(usbConfig.value.usb, usbConfig.value.audio, props.gadget)
+})
 let refreshing = false
 
 const samples = computed(() => history.value?.samples || [])
@@ -180,9 +188,18 @@ async function refresh() {
 
 watch(activeTab, (tab, _, onCleanup) => {
   if (tab !== 'overview') return
+  let active = true
+  void api.getConfig().then(({ usb, audio }) => {
+    if (active) usbConfig.value = { usb, audio }
+  }, () => {
+    if (active) usbConfig.value = null
+  })
   void refresh()
   const refreshTimer = window.setInterval(refresh, 2000)
-  onCleanup(() => window.clearInterval(refreshTimer))
+  onCleanup(() => {
+    active = false
+    window.clearInterval(refreshTimer)
+  })
 }, { immediate: true })
 </script>
 
@@ -239,6 +256,12 @@ watch(activeTab, (tab, _, onCleanup) => {
       :now-label="t('settings.advancedSettings.resourcesPage.now', 'Now')"
     />
   </div>
+
+  <USBEndpointUsage v-if="usbConfig !== undefined" :used="usbUsage" :gadget="gadget">
+    <template v-if="usbUsage" #details>
+      {{ t('settings.advancedSettings.usbPage.savedEndpointUsage', 'Calculated from the saved USB functions.') }}
+    </template>
+  </USBEndpointUsage>
 
   <section class="resource-services-section">
     <header>

@@ -153,6 +153,8 @@ export interface WifiStatus {
   radio_generation?: string | null
   ap_expires_in: number | null
   connecting: boolean
+  wps_supported?: boolean
+  wps_waiting?: boolean
   connected: boolean
   station_ssid: string
   station_address: string
@@ -2172,6 +2174,10 @@ export const api = {
 	getWifiStatus: (interfaceName = '') => request<WifiStatus>(`/api/network/wifi?interface=${encodeURIComponent(interfaceName)}`, { cache: 'no-store' }),
 	scanWifi,
 	connectWifi: (ssid: string, password?: string, interfaceName = '', ip?: WifiIpConfig) => request<WifiStatus>('/api/network/wifi/connect', { method: 'POST', body: JSON.stringify({ interface: interfaceName, ssid, password, ip }) }),
+  pairWifiWps: (start: boolean, interfaceName = '') => request<WifiStatus>('/api/network/wifi/wps', {
+    method: start ? 'POST' : 'DELETE',
+    body: JSON.stringify({ interface: interfaceName }),
+  }),
   saveWifiNetwork: (profile: WifiProfileSettings) => request<WifiStatus>('/api/network/wifi/saved', { method: 'POST', body: JSON.stringify(profile) }),
   forgetWifiNetwork: (ssid: string, interfaceName = '') => request<WifiStatus>('/api/network/wifi/saved', { method: 'DELETE', body: JSON.stringify({ interface: interfaceName, ssid }) }),
 	setWifiAp: (enabled: boolean) => request<WifiStatus>('/api/network/wifi/ap', { method: 'POST', body: JSON.stringify({ enabled }) }),

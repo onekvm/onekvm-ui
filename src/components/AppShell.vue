@@ -190,7 +190,7 @@ watch(touchMode, (mode, _previous, onCleanup) => {
   if (mode === 'ipad_trackpad') trackpadOpen.value = false
   if (mode === 'ipad') {
     const hint = message.info(
-      () => t('mouse.ipadZoomHint', 'To use iPad touch, turn on Zoom on the controlled iPad under Settings → Accessibility → Zoom. The screen can stay at its normal size.'),
+      () => t('mouse.ipadZoomHint', 'On the iPad you are controlling, turn on Zoom under Settings → Accessibility → Zoom. The screen can stay at its normal size. You can also try this setting on an iPhone.'),
       { duration: 8000, closable: true },
     )
     onCleanup(() => hint.destroy())

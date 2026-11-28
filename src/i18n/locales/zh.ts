@@ -477,7 +477,7 @@ const zh = {
       usbIpadTrackpad: 'iPad 触控板',
       ipadTrackpadUsbHint: '进入或退出 iPad 触控板模式时，USB 会重新连接。此模式下，普通鼠标输入、USB 音频、摄像头和游戏手柄暂停使用。要在 iPad 上使用键盘，请切换到「iPad 指针兼容模式」。',
       ipadTrackpadHint: '单指滑动可移动 iPad 指针，轻点可点击。拖拽物件时，先把指针移到物件上，按住半秒，再滑动并松开。拖放图片时，按住一整秒再滑动。使用鼠标时，按住左键可做相同手势。双指可滚动或捏合缩放。iPad 无需开启辅助功能中的缩放。',
-      ipadZoomHint: '要使用 iPad 触控，请在被控 iPad 上前往「设置 → 辅助功能 → 缩放」并打开「缩放」开关。画面可保持原大小。',
+      ipadZoomHint: '在被控 iPad 的「设置」中进入「辅助功能」或「无障碍」，打开「缩放」开关。画面可保持原大小。控制 iPhone 时也可尝试此设置。',
       ipadTouchHint: '在 iPad 锁屏上，从底部横条向上滑。如果未打开密码输入界面，请用虚拟键盘按空格键。只有第一根手指控制 iPad。',
       ipadPageSwipe: 'iPad 单指翻页',
       ipadPageSwipeHint: '开启后，向上或向下滑会向当前获得焦点的应用发送向下或向上翻页键。按住片刻再滑动可拖动。',

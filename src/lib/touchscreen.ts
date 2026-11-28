@@ -38,13 +38,14 @@ export function parseMouseMode(stored: string | null, touchDevice: boolean): Mou
 /**
  * What a pointer on the picture does in each mouse mode: fingers click where
  * they touch in Absolute, drive a full-screen touchpad in Relative and become
- * touchscreen contacts in Touchscreen. A mouse follows the mode as usual.
+ * touchscreen contacts in Touchscreen. In iPad Touch an absolute mouse
+ * supplies one contact with its primary button.
  */
-export type PointerRole = 'mouse' | 'direct' | 'touchpad' | 'contacts'
+export type PointerRole = 'mouse' | 'direct' | 'touchpad' | 'contacts' | 'ipad-mouse'
 
 export function pointerRole(mode: MouseMode, pointerType: string, usbMode?: UsbTouchMode): PointerRole {
   if (usbMode === 'ipad_trackpad') return 'contacts'
-  if (pointerType === 'mouse') return 'mouse'
+  if (pointerType === 'mouse') return usbMode === 'ipad' && mode !== 'relative' ? 'ipad-mouse' : 'mouse'
   if (mode === 'touchscreen') return 'contacts'
   if (mode === 'relative' && pointerType === 'touch') return 'touchpad'
   return 'direct'

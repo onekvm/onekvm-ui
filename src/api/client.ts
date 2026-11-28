@@ -847,6 +847,7 @@ export interface SystemProcess {
   name: string
   start_time: string
   memory_bytes: number
+  cpu_percent?: number | null
   protection: 'kernel' | 'system' | 'one_kvm' | 'exited' | 'permission' | 'unavailable' | null
 }
 
@@ -2095,7 +2096,8 @@ export const api = {
   getStatus: () => request<OneKVMStatus>('/api/status', { cache: 'no-store' }),
   getStorageStatusEventsURL: () => `${serviceBaseUrl()}/api/system/storage/events`,
   getResources: () => request<ResourceHistory>('/api/resources'),
-  getSystemProcesses: () => request<SystemProcess[]>('/api/system/processes', { cache: 'no-store' }),
+  getSystemProcesses: (sampleCpu = false) =>
+    request<SystemProcess[]>(`/api/system/processes${sampleCpu ? '?sample_cpu=true' : ''}`, { cache: 'no-store' }),
   getDnsCache: () => request<DnsCacheRecord[]>('/api/system/dns-cache', { cache: 'no-store' }),
   terminateSystemProcess: (process: Pick<SystemProcess, 'pid' | 'start_time'>) =>
     request<void>(`/api/system/processes/${process.pid}/terminate`, {

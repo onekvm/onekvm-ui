@@ -1308,6 +1308,8 @@ const zh_tw = {
         },
         processesPage: {
           title: '程序清單',
+          cpuHint: '一個核心滿載為 100%。',
+          autoRefresh: '自動重新整理',
           name: '程序',
           action: '操作',
           search: '按名稱或 PID 搜尋',

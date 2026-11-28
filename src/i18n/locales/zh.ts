@@ -1308,6 +1308,8 @@ const zh = {
         },
         processesPage: {
           title: '进程列表',
+          cpuHint: '一个核心满载为 100%。',
+          autoRefresh: '自动刷新',
           name: '进程',
           action: '操作',
           search: '按名称或 PID 搜索',

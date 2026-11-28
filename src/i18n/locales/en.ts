@@ -1309,6 +1309,8 @@ const en = {
         },
         processesPage: {
           title: 'Processes',
+          cpuHint: 'One fully used core is 100%.',
+          autoRefresh: 'Auto-refresh',
           name: 'Process',
           action: 'Action',
           search: 'Search by name or PID',

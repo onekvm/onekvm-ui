@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   api,
@@ -20,13 +20,14 @@ import {
 } from '@/lib/resource-services'
 
 import ResourceChart, { type ResourceChartSeries } from './ResourceChart.vue'
+import DnsCacheList from './DnsCacheList.vue'
 import SystemProcessList from './SystemProcessList.vue'
 
 const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean }>()
 
+const activeTab = ref('overview')
 const history = ref<ResourceHistory | null>(null)
 const error = ref('')
-let refreshTimer: number | null = null
 let refreshing = false
 
 const samples = computed(() => history.value?.samples || [])
@@ -176,16 +177,17 @@ async function refresh() {
   }
 }
 
-onMounted(() => {
+watch(activeTab, (tab, _, onCleanup) => {
+  if (tab !== 'overview') return
   void refresh()
-  refreshTimer = window.setInterval(refresh, 2000)
-})
-onBeforeUnmount(() => {
-  if (refreshTimer !== null) window.clearInterval(refreshTimer)
-})
+  const refreshTimer = window.setInterval(refresh, 2000)
+  onCleanup(() => window.clearInterval(refreshTimer))
+}, { immediate: true })
 </script>
 
 <template>
+<n-tabs v-model:value="activeTab" type="line" class="host-tabs resource-monitor-tabs" :animated="false">
+  <n-tab-pane name="overview" :tab="t('settings.advancedSettings.resourcesPage.overview')">
 <section class="resource-monitor-page">
   <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
   <div class="resource-chart-grid">
@@ -356,10 +358,19 @@ onBeforeUnmount(() => {
       </ul>
     </div>
   </section>
-  <SystemProcessList :can-manage="canManage" :format-memory="formatBytes" />
 </section>
+  </n-tab-pane>
+  <n-tab-pane name="processes" :tab="t('settings.advancedSettings.processesPage.title')">
+    <SystemProcessList :can-manage="canManage" :format-memory="formatBytes" />
+  </n-tab-pane>
+  <n-tab-pane name="dns-cache" :tab="t('settings.advancedSettings.dnsCachePage.title')">
+    <DnsCacheList />
+  </n-tab-pane>
+</n-tabs>
 </template>
 
 <style scoped>
+.resource-monitor-tabs { min-width: 0; }
+.resource-monitor-tabs :deep(.n-tabs-tab) { min-height: 44px; }
 .resource-usage-note { margin: 12px 14px 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
 </style>

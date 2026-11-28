@@ -850,6 +850,15 @@ export interface SystemProcess {
   protection: 'kernel' | 'system' | 'one_kvm' | 'exited' | 'permission' | 'unavailable' | null
 }
 
+export interface DnsCacheRecord {
+  name: string
+  record_type: string
+  interface: string | null
+  answers: string[]
+  status: string | null
+  ttl_seconds: number
+}
+
 export interface OnlineSession {
 	id: string
 	kind: 'video' | 'audio'
@@ -2087,6 +2096,7 @@ export const api = {
   getStorageStatusEventsURL: () => `${serviceBaseUrl()}/api/system/storage/events`,
   getResources: () => request<ResourceHistory>('/api/resources'),
   getSystemProcesses: () => request<SystemProcess[]>('/api/system/processes', { cache: 'no-store' }),
+  getDnsCache: () => request<DnsCacheRecord[]>('/api/system/dns-cache', { cache: 'no-store' }),
   terminateSystemProcess: (process: Pick<SystemProcess, 'pid' | 'start_time'>) =>
     request<void>(`/api/system/processes/${process.pid}/terminate`, {
       method: 'POST', body: JSON.stringify({ start_time: process.start_time }),

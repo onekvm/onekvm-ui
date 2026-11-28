@@ -71,9 +71,6 @@ onMounted(refresh)
 
 <template>
   <section class="resource-services-section process-section">
-    <header>
-      <h2>{{ t(`${key}.title`) }}</h2>
-    </header>
     <div class="process-tools">
       <n-input v-model:value="query" size="small" clearable :placeholder="t(`${key}.search`)" :input-props="{ 'aria-label': t(`${key}.search`) }" />
       <n-button size="small" :loading="loading" :disabled="terminating" @click="refresh">{{ t('common.refresh', 'Refresh') }}</n-button>

@@ -20,8 +20,9 @@ import {
 } from '@/lib/resource-services'
 
 import ResourceChart, { type ResourceChartSeries } from './ResourceChart.vue'
+import SystemProcessList from './SystemProcessList.vue'
 
-const props = defineProps<{ extensions: ExtensionSummary[] }>()
+const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean }>()
 
 const history = ref<ResourceHistory | null>(null)
 const error = ref('')
@@ -355,6 +356,7 @@ onBeforeUnmount(() => {
       </ul>
     </div>
   </section>
+  <SystemProcessList :can-manage="canManage" :format-memory="formatBytes" />
 </section>
 </template>
 

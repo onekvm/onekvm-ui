@@ -842,6 +842,14 @@ export interface ResourceHistory {
   services: ServiceResourceUsage[]
 }
 
+export interface SystemProcess {
+  pid: number
+  name: string
+  start_time: string
+  memory_bytes: number
+  protection: 'kernel' | 'system' | 'one_kvm' | 'exited' | 'permission' | 'unavailable' | null
+}
+
 export interface OnlineSession {
 	id: string
 	kind: 'video' | 'audio'
@@ -2078,6 +2086,11 @@ export const api = {
   getStatus: () => request<OneKVMStatus>('/api/status', { cache: 'no-store' }),
   getStorageStatusEventsURL: () => `${serviceBaseUrl()}/api/system/storage/events`,
   getResources: () => request<ResourceHistory>('/api/resources'),
+  getSystemProcesses: () => request<SystemProcess[]>('/api/system/processes', { cache: 'no-store' }),
+  terminateSystemProcess: (process: Pick<SystemProcess, 'pid' | 'start_time'>) =>
+    request<void>(`/api/system/processes/${process.pid}/terminate`, {
+      method: 'POST', body: JSON.stringify({ start_time: process.start_time }),
+    }),
   getSessions: () => request<OnlineSession[]>('/api/sessions', { cache: 'no-store' }),
   getLogs: async (lines = 250) =>
     (await request<LogResponse>(`/api/logs?lines=${encodeURIComponent(lines)}`)).lines,

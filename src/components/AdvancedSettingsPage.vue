@@ -2255,7 +2255,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
               </section>
 
               <section v-else-if="paneSection === 'resources'" class="advanced-settings-section">
-                <ResourceMonitorPage :extensions="extensions" />
+                <ResourceMonitorPage :extensions="extensions" :can-manage="canManageSettings" />
               </section>
 
               <section v-else-if="paneSection === 'sessions'" class="advanced-settings-section">

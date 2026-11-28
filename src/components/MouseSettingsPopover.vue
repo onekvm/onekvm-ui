@@ -234,9 +234,12 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
           <n-switch :value="hid.ipad_pointer" :loading="savingUsb" :disabled="!canChangeUsb" @update:value="setUsbInput($event ? 'ipad_pointer' : 'touchscreen', true)" />
         </div>
         <p v-if="usbError" role="alert">{{ t('mouse.usbInputSaveFailed', 'Could not change USB input.') }}</p>
-        <p v-if="touchMode === 'ipad'" class="mouse-touch-hint">
-          {{ t('mouse.ipadZoomHint', 'On the iPad you are controlling, turn on Zoom under Settings → Accessibility → Zoom. The screen can stay at its normal size. You can also try this setting on an iPhone.') }}
-        </p>
+        <details v-if="touchMode === 'ipad'" class="mouse-setup-guide">
+          <summary>{{ t('mouse.ipadZoomGuide', 'Setup guide') }}</summary>
+          <p class="mouse-touch-hint">
+            {{ t('mouse.ipadZoomHint', 'On the iPad you are controlling, turn on Zoom under Settings → Accessibility → Zoom. The screen can stay at its normal size. You can also try this setting on an iPhone.') }}
+          </p>
+        </details>
         <p v-if="ipadTrackpad || (supportsIpadTrackpad(hid) && canChangeUsb)" class="mouse-touch-hint">
           {{ t('mouse.ipadTrackpadUsbHint', 'USB reconnects when you enter or leave iPad trackpad mode. While active, regular mouse input, USB audio, camera and gamepad are paused. To use the keyboard on the iPad, switch to iPad pointer compatibility.') }}
         </p>

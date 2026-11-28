@@ -2204,7 +2204,7 @@ const en = {
           },
           'storage-continuous-write': {
             label: 'Keep storage writable',
-            description: 'While installed, this plugin keeps system storage writable even when the plugin is disabled.',
+            description: 'While enabled, this plugin keeps system storage writable.',
           },
           'network': {
             label: 'Network access',

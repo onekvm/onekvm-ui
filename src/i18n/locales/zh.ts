@@ -2203,7 +2203,7 @@ const zh = {
           },
           'storage-continuous-write': {
             label: '持续写入存储',
-            description: '安装后，即使停用此插件，系统存储仍保持可写。',
+            description: '此插件启用期间，系统存储保持可写。',
           },
           'network': {
             label: '网络访问',

@@ -2208,7 +2208,7 @@ const zh_tw = {
           },
           'storage-continuous-write': {
             label: '持續寫入儲存空間',
-            description: '安裝後，即使停用此外掛，系統儲存空間仍保持可寫。',
+            description: '此外掛啟用期間，系統儲存空間保持可寫。',
           },
           'network': {
             label: '網路存取',

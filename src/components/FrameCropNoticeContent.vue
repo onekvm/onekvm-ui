@@ -7,7 +7,7 @@ const emit = defineEmits<{ adjust: []; dismiss: []; restore: [] }>()
 </script>
 
 <template>
-  <div class="control-popover-scroll crop-notice">
+  <aside class="control-popover-scroll crop-notice">
     <header class="control-popover-header">
       <Monitor :size="16" aria-hidden="true" />
       <strong>{{ t('mouse.autoCropApplied', 'Automatic crop applied') }}</strong>
@@ -25,7 +25,7 @@ const emit = defineEmits<{ adjust: []; dismiss: []; restore: [] }>()
       <n-button size="small" :loading="restoring" @click="emit('restore')">{{ t('mouse.fullFrame', 'Use full frame') }}</n-button>
     </div>
     <p v-if="restoreFailed" role="alert">{{ t('mouse.calibrationSaveFailed', 'Could not save the crop setting. Try again.') }}</p>
-  </div>
+  </aside>
 </template>
 
 <style scoped>

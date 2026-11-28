@@ -518,7 +518,6 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
           :subtitle="`${t('screen.video', 'Video mode')} · ${videoModeLabel}`"
         />
       </header>
-      <slot name="crop" />
       <DisplaySettingsGroup
         :title="t('screen.groups.display', 'Display')"
         :icon="Monitor"
@@ -544,6 +543,7 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             @update:show="menuOpen = $event"
           />
         </div>
+        <slot name="crop" />
       </DisplaySettingsGroup>
       <DisplaySettingsGroup :title="t('screen.groups.videoStream', 'Video stream')" :icon="Waypoints">
         <div>

@@ -861,6 +861,14 @@ export interface DnsCacheRecord {
   ttl_seconds: number
 }
 
+export interface SystemNetworkSocket {
+  protocol: 'tcp' | 'udp'
+  local: string
+  remote: string | null
+  tcp_state: string | null
+  owners: { pid: number; name: string }[]
+}
+
 export interface OnlineSession {
 	id: string
 	kind: 'video' | 'audio'
@@ -2100,6 +2108,9 @@ export const api = {
   getSystemProcesses: (sampleCpu = false) =>
     request<SystemProcess[]>(`/api/system/processes${sampleCpu ? '?sample_cpu=true' : ''}`, { cache: 'no-store' }),
   getDnsCache: () => request<DnsCacheRecord[]>('/api/system/dns-cache', { cache: 'no-store' }),
+  getNetworkSockets: (listening: boolean) => request<SystemNetworkSocket[]>(
+    `/api/system/network-sockets${listening ? '?listening=true' : ''}`, { cache: 'no-store' },
+  ),
   terminateSystemProcess: (process: Pick<SystemProcess, 'pid' | 'start_time'>) =>
     request<void>(`/api/system/processes/${process.pid}/terminate`, {
       method: 'POST', body: JSON.stringify({ start_time: process.start_time }),

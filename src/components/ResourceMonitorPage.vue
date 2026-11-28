@@ -21,6 +21,7 @@ import {
 
 import ResourceChart, { type ResourceChartSeries } from './ResourceChart.vue'
 import DnsCacheList from './DnsCacheList.vue'
+import NetworkSocketList from './NetworkSocketList.vue'
 import SystemProcessList from './SystemProcessList.vue'
 
 const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean }>()
@@ -186,7 +187,7 @@ watch(activeTab, (tab, _, onCleanup) => {
 </script>
 
 <template>
-<n-tabs v-model:value="activeTab" type="line" class="host-tabs resource-monitor-tabs" :animated="false">
+<n-tabs v-model:value="activeTab" type="line" class="host-tabs resource-monitor-tabs" :animated="false" show-scroll-button>
   <n-tab-pane name="overview" :tab="t('settings.advancedSettings.resourcesPage.overview')">
 <section class="resource-monitor-page">
   <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
@@ -365,6 +366,12 @@ watch(activeTab, (tab, _, onCleanup) => {
   </n-tab-pane>
   <n-tab-pane name="dns-cache" :tab="t('settings.advancedSettings.dnsCachePage.title')">
     <DnsCacheList />
+  </n-tab-pane>
+  <n-tab-pane name="network-connections" :tab="t('settings.advancedSettings.networkSocketsPage.connections')">
+    <NetworkSocketList key="network-connections" />
+  </n-tab-pane>
+  <n-tab-pane name="listening-ports" :tab="t('settings.advancedSettings.networkSocketsPage.listeners')">
+    <NetworkSocketList key="listening-ports" listening />
   </n-tab-pane>
 </n-tabs>
 </template>

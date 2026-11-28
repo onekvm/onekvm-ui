@@ -22,7 +22,7 @@ import {
   COMPACT_CHART_WIDTH,
   performanceAudioVisible,
 } from '@/lib/performance-compact'
-import { TOOLBAR_LAUNCHER_QUERY, toolbarLauncherActive } from '@/lib/toolbar-dock'
+import { COARSE_POINTER_QUERY, PHONE_UI_QUERY } from '@/lib/mobile-viewport'
 import { compactChartPaths, sumLatencyUs } from '@/lib/video-stream-chart'
 
 import DisplayStatusValues from './DisplayStatusValues.vue'
@@ -93,14 +93,14 @@ const dock = usePerformanceDock()
 const dragMoved = shallowRef(false)
 let dragStart = { x: 0, y: 0 }
 let dragFromDock = false
-const embedded = computed(() => dock.docked.value && compact.value && !!dock.target.value && !mobile.value)
-const mobile = ref(toolbarLauncherActive(window.innerWidth, window.innerHeight))
+const embedded = computed(() => dock.docked.value && compact.value && !!dock.target.value)
+const sheetMedia = window.matchMedia(`${PHONE_UI_QUERY}, ${COARSE_POINTER_QUERY}`)
+const mobile = shallowRef(sheetMedia.matches)
 const floatingBar = shallowRef<InstanceType<typeof PerformanceCompactBar> | null>(null)
 const dockedBar = shallowRef<InstanceType<typeof PerformanceCompactBar> | null>(null)
 const dockMotion = usePerformanceDockMotion(() => embedded.value, docked =>
   (docked ? dockedBar.value : floatingBar.value)?.element || null,
 )
-let launcherMedia: MediaQueryList | undefined
 
 const { samples } = useVideoStreamHistory(() => props.videoFps, () => props.videoBitrate)
 const { samples: latencySamples } = useLatencyHistory(() => ({
@@ -262,19 +262,18 @@ function undock() {
 }
 
 function syncMobile() {
-  mobile.value = toolbarLauncherActive(window.innerWidth, window.innerHeight)
+  mobile.value = sheetMedia.matches
 }
 
 onMounted(() => {
-  launcherMedia = window.matchMedia(TOOLBAR_LAUNCHER_QUERY)
-  launcherMedia.addEventListener('change', syncMobile)
+  sheetMedia.addEventListener('change', syncMobile)
   window.addEventListener('resize', onWindowResize)
   if (props.visible) void placePanel()
 })
 
 onBeforeUnmount(() => {
   contentMotion.cancel()
-  launcherMedia?.removeEventListener('change', syncMobile)
+  sheetMedia.removeEventListener('change', syncMobile)
   window.removeEventListener('resize', onWindowResize)
   stopDrag()
   dock.setVisible(false)
@@ -348,7 +347,7 @@ watch(compact, (value) => {
     </template>
     <template #title-icon><Activity :size="15" /></template>
     <template #actions>
-      <n-tooltip to=".console-workspace" :z-index="4000" style="pointer-events: none">
+      <n-tooltip to=".console-workspace" :disabled="mobile" :z-index="4000" style="pointer-events: none">
         <template #trigger>
           <n-button quaternary circle size="tiny" :aria-label="t('screen.performanceMinimize', 'Compact performance overlay')" @click="compact = true"><template #icon><Minus /></template></n-button>
         </template>
@@ -357,14 +356,14 @@ watch(compact, (value) => {
     </template>
     <template #header-extra>
       <div class="performance-toggle-row" @pointerdown.stop>
-        <label v-if="audioEnabled" class="performance-advanced-toggle">
+        <div v-if="audioEnabled" class="performance-advanced-toggle" @click="showAudio = !showAudio">
           <span>{{ t('screen.performanceAudio', 'Audio') }}</span>
-          <n-switch v-model:value="showAudio" size="small" />
-        </label>
-        <label class="performance-advanced-toggle">
+          <n-switch v-model:value="showAudio" size="small" :aria-label="t('screen.performanceAudio', 'Audio')" @click.stop />
+        </div>
+        <div class="performance-advanced-toggle" @click="advanced = !advanced">
           <span>{{ t('screen.performanceAdvanced', 'Advanced') }}</span>
-          <n-switch v-model:value="advanced" size="small" />
-        </label>
+          <n-switch v-model:value="advanced" size="small" :aria-label="t('screen.performanceAdvanced', 'Advanced')" @click.stop />
+        </div>
       </div>
     </template>
     <div v-if="!renderedContent.compact" class="display-status-content">

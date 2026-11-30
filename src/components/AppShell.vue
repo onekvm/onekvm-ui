@@ -190,7 +190,7 @@ watch(touchMode, (mode, _previous, onCleanup) => {
   if (mode === 'ipad_trackpad') trackpadOpen.value = false
   if (mode === 'ipad') {
     const hint = message.info(
-      () => t('mouse.ipadZoomNotice', 'To use iPad touch, turn on Zoom on the iPad you are controlling.'),
+      () => t('mouse.ipadZoomNotice', 'To use iPad multi-touch, turn on Zoom on the iPad you are controlling.'),
       { duration: 8000, closable: true },
     )
     onCleanup(() => hint.destroy())

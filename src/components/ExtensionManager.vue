@@ -42,6 +42,7 @@ const extensions = ref<ExtensionSummary[]>([])
 const details = reactive<Record<string, ExtensionStatus>>({})
 const drafts = reactive<Record<string, ExtensionDraft>>({})
 const loading = ref(false)
+const catalogPending = computed(() => loading.value || !!props.catalogLoading)
 const detailLoading = ref('')
 const selectedId = shallowRef('')
 const detailsOpen = shallowRef(false)
@@ -544,8 +545,8 @@ watch([() => props.focus, extensions], ([focus]) => {
     </header>
 
     <n-alert v-if="loadError" type="error" :show-icon="false">{{ loadError }}</n-alert>
-    <n-spin class="extension-catalog-spin" :show="loading || !!catalogLoading">
-      <n-empty v-if="!loading && !catalogLoading && extensions.length === 0" :description="t('settings.plugins.empty', 'No plugins available')" />
+    <n-spin class="extension-content-spin" :show="catalogPending" :aria-busy="catalogPending">
+      <n-empty v-if="!catalogPending && extensions.length === 0" :description="t('settings.plugins.empty', 'No plugins available')" />
       <ul v-else class="extension-list">
         <li v-for="status in extensions" :key="status.id" class="extension-item">
           <div class="extension-row">

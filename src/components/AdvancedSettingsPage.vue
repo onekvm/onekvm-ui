@@ -657,6 +657,9 @@ const activeExtension = computed(() => {
   const summary = activeExtensionSummary.value
   return summary ? extensionDetails.value[summary.id] || null : null
 })
+const extensionPageLoading = computed(() => paneSection.value.startsWith('extension:')
+  && !activeExtension.value && (extensionsLoading.value || extensionLoading.value))
+const contentLoading = computed(() => loading.value || systemDetailsLoading.value || extensionPageLoading.value)
 const activeExtensionURL = computed(() => {
   const extension = activeExtension.value
   if (!extension?.version || !extension.page) return ''
@@ -2027,7 +2030,12 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
             </header>
 
             <n-alert v-if="error || extensionError || systemDetailsError" type="error" :bordered="false">{{ error || extensionError || systemDetailsError }}</n-alert>
-            <n-spin class="advanced-settings-content" :show="loading || systemDetailsLoading">
+            <n-spin
+              class="advanced-settings-content"
+              :class="{ 'extension-content-spin': extensionPageLoading }"
+              :show="contentLoading"
+              :aria-busy="contentLoading"
+            >
               <section v-if="paneSection === 'display' && config" class="advanced-settings-section">
                 <n-alert v-if="!canEditVideo" type="info" :bordered="false">
                   {{ t('settings.advancedSettings.displaySecondary', 'Another connection controls the video settings. They cannot be changed here.') }}

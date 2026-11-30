@@ -4205,6 +4205,7 @@ html[data-onekvm-jelly] .host-window-frame {
 
 .advanced-settings-section { display: grid; gap: 22px; }
 .advanced-settings-content .n-form-item { margin-bottom: 10px; }
+.extension-content-spin[aria-busy="true"] { min-height: 88px; }
 .keyboard-layout-setting small {
 	display: block;
 	margin-top: 6px;

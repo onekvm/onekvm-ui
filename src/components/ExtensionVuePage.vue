@@ -155,7 +155,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="pageRoot" class="extension-vue-page-host">
-    <n-spin :show="loading || saving">
+    <n-spin class="extension-content-spin" :show="loading || saving" :aria-busy="loading || saving">
       <n-alert v-if="error" type="error" :show-icon="false">{{ error }}</n-alert>
       <component v-else-if="pageComponent" :is="pageComponent" :host="pageHost" />
       <footer v-if="settingsAdapter && settingsAdapter.showHostActions !== false" class="extension-page-actions">

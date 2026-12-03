@@ -24,7 +24,7 @@ assert.equal(machineDisplayName({ machine: 'new-board', variant: 'rev2', variant
 assert.equal(machineIssueURL('nanokvm'), 'https://github.com/onekvm/onekvm-release-nanokvm/issues')
 assert.equal(machineIssueURL('onekvm-nanokvm-go'), 'https://github.com/onekvm/onekvm-release-nanokvm-go/issues')
 assert.equal(machineIssueURL('picokvm'), 'https://github.com/onekvm/onekvm-release-picokvm/issues')
-assert.equal(machineIssueURL('nanokvm-pro'), 'https://github.com/onekvm/onekvm/issues')
+assert.equal(machineIssueURL('nanokvm-pro'), 'https://github.com/onekvm/onekvm-release-nanokvm-pro/issues')
 assert.equal(machineIssueURL('qemux86-64'), 'https://github.com/onekvm/onekvm/issues')
 assert.equal(machineIssueURL(), 'https://github.com/onekvm/onekvm/issues')
 

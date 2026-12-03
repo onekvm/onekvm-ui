@@ -6,15 +6,16 @@ export type MachineIdentity = {
   variant_label?: string
 }
 
-const publicReleaseRepositories = new Map([
+const releaseRepositories = new Map([
   ['nanokvm', 'onekvm-release-nanokvm'],
   ['nanokvm-go', 'onekvm-release-nanokvm-go'],
+  ['nanokvm-pro', 'onekvm-release-nanokvm-pro'],
   ['picokvm', 'onekvm-release-picokvm'],
 ])
 
 export function machineIssueURL(machine?: string): string {
   const key = machine?.trim().replace(/^onekvm-/, '') ?? ''
-  const repository = publicReleaseRepositories.get(key) ?? 'onekvm'
+  const repository = releaseRepositories.get(key) ?? 'onekvm'
   return `https://github.com/onekvm/${repository}/issues`
 }
 

@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watc
 import type { InputInst } from 'naive-ui'
 import { ChevronDown, ChevronLeft, ChevronRight, Circle, CircleCheck, Languages, LogIn, Settings2 } from '@/icons'
 
-import type { DeviceLanguage, NetworkConfig, SetupSystemSettings } from '@/api/client'
+import { APIError, type DeviceLanguage, type NetworkConfig, type SetupSystemSettings } from '@/api/client'
 import { usePrimaryNetworkInterface } from '@/composables/usePrimaryNetworkInterface'
 import { useAuth } from '@/composables/useAuth'
 import { uiProduct } from '@/product'
@@ -77,6 +77,9 @@ const setupNTP = ref(true)
 const setupNTPServer = ref('')
 const busy = ref(false)
 const error = ref('')
+type SignInMessage = [key: string, fallback: string]
+const signInError = shallowRef<SignInMessage | null>(null)
+const signInErrorText = computed(() => signInError.value ? t(...signInError.value) : '')
 const totpCode = ref('')
 const backupCode = ref('')
 const selectedFactor = ref('')
@@ -226,10 +229,31 @@ function onUsernameEnter(event: KeyboardEvent) {
   passwordInput.value?.focus()
 }
 
+const signInErrorsByStatus: Partial<Record<number, SignInMessage>> = {
+  423: ['auth.signInBlocked', 'Sign-in is blocked from this address.'],
+  429: ['auth.tooManySignInAttempts', 'Too many sign-in attempts. Try again later.'],
+  503: ['auth.signInUnavailable', 'Sign-in is temporarily unavailable. Try again later.'],
+}
+const signInErrorsByMessage = new Map<string, SignInMessage>([
+  ['invalid username or password', ['auth.invalidUser', 'Invalid username or password']],
+  ['login is blocked for this address', ['auth.signInBlocked', 'Sign-in is blocked from this address.']],
+  ['username must contain 1 to 64 characters', ['auth.signInUsernameLength', 'Enter a username with 1 to 64 characters.']],
+  ['password must contain 8 to 128 characters', ['auth.signInPasswordLength', 'Enter a password with 8 to 128 characters.']],
+  ['authentication is not enabled', ['auth.signInDisabled', 'Sign-in is disabled on this device. Reload the page.']],
+  ['authentication settings changed; try again', ['auth.signInSettingsChanged', 'Sign-in settings changed. Try again.']],
+  ['verification failed', ['auth.verificationFailed', 'Verification failed. Try again.']],
+  ['challenge expired', ['auth.verificationExpired', 'Verification expired. Sign in again.']],
+])
+
+function signInMessage(reason: unknown, fallback: SignInMessage): SignInMessage {
+  if (!(reason instanceof APIError)) return fallback
+  return signInErrorsByMessage.get(reason.message) ?? signInErrorsByStatus[reason.status] ?? fallback
+}
+
 async function submit() {
   if (busy.value || !username.value || !password.value) return
   busy.value = true
-  error.value = ''
+  signInError.value = null
   try {
     const status = await login(username.value, password.value)
     if (status.mfa_required) {
@@ -241,7 +265,7 @@ async function submit() {
     persistRememberedLogin()
     password.value = ''
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    signInError.value = signInMessage(reason, ['auth.signInFailed', 'Could not sign in. Try again.'])
   } finally {
     busy.value = false
   }
@@ -251,7 +275,7 @@ async function submitMfa() {
   const factor = selected.value
   if (busy.value || !factor) return
   busy.value = true
-  error.value = ''
+  signInError.value = null
   try {
     if (factor.type === 'totp') {
       await completeMfa({ type: 'totp', code: totpCode.value.trim(), pending_token: auth.pending_token })
@@ -269,7 +293,7 @@ async function submitMfa() {
     persistRememberedLogin()
     password.value = ''
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    signInError.value = signInMessage(reason, ['auth.verificationFailed', 'Verification failed. Try again.'])
   } finally {
     busy.value = false
   }
@@ -286,13 +310,13 @@ function persistRememberedLogin() {
 async function cancelChallenge() {
   if (busy.value) return
   busy.value = true
-  error.value = ''
+  signInError.value = null
   try {
     await cancelMfa(auth.pending_token)
     totpCode.value = ''
     backupCode.value = ''
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    signInError.value = signInMessage(reason, ['auth.cancelVerificationFailed', 'Could not cancel verification. Try again.'])
   } finally {
     busy.value = false
   }
@@ -767,7 +791,7 @@ onUnmounted(() => {
           {{ t('auth.loginButtonText', 'Login') }}
         </n-button>
       </form>
-      <n-alert v-if="error" class="auth-login-error" type="error" :bordered="false">{{ error }}</n-alert>
+      <n-alert v-if="signInErrorText" class="auth-login-error" type="error" :bordered="false">{{ signInErrorText }}</n-alert>
     </div>
   </main>
 

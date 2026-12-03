@@ -36,7 +36,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fail-on-severity: high
-          fail-on-scopes: runtime, development, unknown
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.2'
+      - name: Compare dependency advisories
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          audit_root=$(mktemp -d)
+          mkdir "$audit_root/base" "$audit_root/candidate"
+          git show "$BASE_SHA:pnpm-lock.yaml" > "$audit_root/base/pnpm-lock.yaml"
+          cp pnpm-lock.yaml "$audit_root/candidate/"
+          audit() (
+            cd "$audit_root/$1"
+            status=0
+            corepack pnpm@10.8.0 audit --registry=https://registry.npmjs.org --json > "$audit_root/$1.json" || status=$?
+            test "$status" -le 1
+          )
+          audit base
+          audit candidate
+          node scripts/check-dependency-audit.mjs "$audit_root/base.json" "$audit_root/candidate.json"

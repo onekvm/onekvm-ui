@@ -42,8 +42,11 @@ const scanned = shallowRef(false)
 const error = shallowRef('')
 const connectError = shallowRef('')
 const attemptedSsid = shallowRef('')
+const wpsDialog = shallowRef(false)
+const wpsAttempt = shallowRef(false)
 let timer: ReturnType<typeof setInterval> | undefined
 let refreshing = false
+let wpsRequestVersion = 0
 let scanTask: Promise<void> | null = null
 
 const showAp = computed(() => !props.interfaceName || props.role === 'ap')
@@ -113,11 +116,14 @@ function signalLevel(dbm: number): number {
 }
 
 async function refresh() {
-  if (refreshing) return
+  if (refreshing || loading.value) return
+  const request = wpsRequestVersion
   refreshing = true
   try {
     const recovering = status.value === null
-    status.value = await api.getWifiStatus(stationInterface.value)
+    const nextStatus = await api.getWifiStatus(stationInterface.value)
+    if (request !== wpsRequestVersion) return
+    status.value = nextStatus
     apNetworkSharing.value = status.value.ap_network?.network_sharing === true
     if (recovering) error.value = ''
     if (!apDirty.value) {
@@ -137,7 +143,7 @@ async function refresh() {
       apDhcpEnd.value = network.dhcp_end
     }
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    if (request === wpsRequestVersion) error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
     initialLoading.value = false
     refreshing = false
@@ -186,6 +192,25 @@ async function connect() {
   } finally {
     loading.value = false
   }
+}
+
+async function pairWps(start: boolean) {
+  if (props.disabled || loading.value || (start && connectionPending.value)) return false
+  wpsRequestVersion += 1
+  loading.value = true
+  error.value = ''
+  try {
+    const next = await api.pairWifiWps(start, stationInterface.value)
+    wpsAttempt.value = start
+    status.value = next
+    wpsDialog.value = false
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason)
+    wpsDialog.value = false
+  } finally {
+    loading.value = false
+  }
+  return false
 }
 
 function selectNetwork(network: WifiNetwork) {
@@ -256,6 +281,13 @@ watch(status, (value) => {
   if (!value) return
   if (value.network_apply?.pending && !networkApply.value) networkApply.value = value.network_apply
   emit('status', value)
+  if (wpsAttempt.value && !value.connecting) {
+    wpsAttempt.value = false
+    if (value.connected && !value.error) {
+      emit('connected', value)
+      emit('changed')
+    }
+  }
   if (!attemptedSsid.value || connectError.value || value.error || !value.connected || value.connecting || value.station_ssid !== attemptedSsid.value) return
   attemptedSsid.value = ''
   password.value = ''
@@ -364,11 +396,20 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
       <div v-if="stationEnabled || props.initialSetup" class="wifi-scan-heading">
         <strong>{{ t('network.wifi.available', '可用网络') }}</strong>
-        <n-button size="small" :loading="scanning" @click="scan">
-          <template #icon><RefreshCw /></template>
-          {{ t('network.wifi.scan', '扫描') }}
-        </n-button>
+        <div class="wifi-scan-actions">
+          <n-button v-if="status.wps_supported && stationEnabled && !status.wps_waiting" size="small"
+            :disabled="props.disabled || connectionPending || scanning" @click="wpsDialog = true">WPS</n-button>
+          <n-button size="small" :loading="scanning" :disabled="status.wps_waiting" @click="scan">
+            <template #icon><RefreshCw /></template>
+            {{ t('network.wifi.scan', '扫描') }}
+          </n-button>
+        </div>
       </div>
+      <div v-if="status.wps_waiting" class="wifi-scan-heading">
+        <p class="wifi-muted" role="status">{{ t('network.wifi.wpsWaiting', 'Press the WPS button on your router within two minutes.') }}</p>
+        <n-button size="small" :disabled="props.disabled" :loading="loading" @click="pairWps(false)">{{ t('common.cancel', 'Cancel') }}</n-button>
+      </div>
+      <p v-else-if="wpsAttempt && status.connecting" class="wifi-muted" role="status">{{ t('network.wifi.connecting', 'Connecting to Wi-Fi…') }}</p>
       <section v-if="stationEnabled || props.initialSetup" :class="props.initialSetup ? 'ios-group' : undefined">
         <div v-if="listedNetworks.length" class="wifi-networks" role="listbox" :aria-label="t('network.wifi.available', '可用网络')">
           <button
@@ -423,6 +464,12 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     <p v-if="error || (showStation && status.error)" class="wifi-error" role="alert">{{ wifiErrorText(error || status.error || '', t) }}</p>
 
     <NetworkApplyConfirmation v-if="networkApply" :initial="networkApply" @finished="networkApply = null; refresh(); emit('changed')" />
+    <n-modal v-model:show="wpsDialog" preset="dialog" title="WPS"
+      :positive-text="t('network.wifi.wpsStart', 'Start pairing')" :negative-text="t('common.cancel', 'Cancel')"
+      :loading="loading" @positive-click="pairWps(true)">
+      <p>{{ t('network.wifi.wpsInstruction', 'Start pairing, then press the WPS button on your router.') }}</p>
+      <p v-if="status.connected">{{ t('network.wifi.wpsDisconnect', 'The current Wi-Fi connection will drop during pairing. Use another connection to keep access.') }}</p>
+    </n-modal>
     <n-modal v-model:show="showConnectModal" preset="card" :style="{ width: '560px', maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100dvh - 48px)', overflowY: 'auto' }" :title="selected ? t('network.wifi.connectTo', 'Connect to {ssid}').replace('{ssid}', selected.ssid) : t('network.wifi.connect', '连接')" :mask-closable="!loading">
       <template v-if="selected">
         <n-form v-if="selected.secure && !connectionPending" label-placement="top" :show-feedback="false" @submit.prevent.stop="connect">
@@ -508,6 +555,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .wifi-loading { display: grid; gap: 12px; max-width: 420px; }
 .wifi-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--destructive, #d95757); font-size: 13px; }
 .wifi-heading, .wifi-ap, .wifi-scan-heading, .wifi-connect { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wifi-scan-actions { display: flex; gap: 8px; }
 .wifi-heading h3, .wifi-heading p, .wifi-ap p { margin: 0; }
 .wifi-heading p, .wifi-ap p, .wifi-muted { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .wifi-ap { padding: 13px; border-radius: 10px; background: var(--onekvm-surface-inset); }

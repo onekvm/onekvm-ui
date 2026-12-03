@@ -139,7 +139,7 @@ const audioLatencyTotal = computed(() => formatLatencyUs(sumLatencyUs(
       <h2>
         <span class="display-status-title">{{ t('screen.streamColumn', 'Stream') }}</span>
         <span class="display-status-format">
-          <PerformanceConnectionBadge :transport="transport" :stats="webrtcConnection" />
+          <PerformanceConnectionBadge v-if="transport !== 'websocket'" :transport="transport" :stats="webrtcConnection" />
           <n-tag class="display-status-format-badge" size="small" round :bordered="false" :title="`${t('screen.bitDepth')}: ${t('screen.bitDepthHint')}`">
             <span class="display-status-format-label">{{ t('screen.bitDepth') }}</span>
             <span class="display-status-format-value">{{ bitDepth }}</span>

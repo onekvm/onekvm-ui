@@ -6,13 +6,12 @@ import { t } from '@/i18n/runtime'
 
 const props = defineProps<{
   endpoints: { inn: number; out: number }
-  label?: string
 }>()
 
 const showTooltip = shallowRef(false)
 const count = computed(() => props.endpoints.inn + props.endpoints.out)
 const description = computed(() => (
-  props.label || t('settings.advancedSettings.usbPage.capacityCost', 'Uses {count} USB capacity units ({in} upstream, {out} downstream).')
+  t('settings.advancedSettings.usbPage.capacityCost', 'Uses {count} USB endpoints ({in} upstream, {out} downstream).')
 ).replace('{count}', String(count.value))
   .replace('{in}', String(props.endpoints.inn))
   .replace('{out}', String(props.endpoints.out)))

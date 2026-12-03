@@ -75,7 +75,7 @@ import { currentLanguage, languageOptions, setLanguage, t } from '@/i18n/runtime
 import { normalizeConsoleSubtitleParts } from '@/lib/console-title'
 import { normalizeToolbarIcons } from '@/lib/toolbar-icons'
 import { audioConfigPatch, normalizeAudioConfig, type AudioConfig } from '@/lib/audio-settings'
-import { machineDisplayName } from '@/lib/machine'
+import { machineDisplayName, machineIssueURL } from '@/lib/machine'
 import { PLUGIN_MARKETPLACE_ID } from '@/lib/cloud-services'
 import { loadMarketplaceInstallPackage } from '@/lib/marketplace-install-client'
 import { fillMarketplaceTemplate, WIREGUARD_MARKETPLACE_ID, type MarketplaceInstallPackage } from '@/lib/marketplace-install'
@@ -657,6 +657,9 @@ const activeExtension = computed(() => {
   const summary = activeExtensionSummary.value
   return summary ? extensionDetails.value[summary.id] || null : null
 })
+const extensionPageLoading = computed(() => paneSection.value.startsWith('extension:')
+  && !activeExtension.value && (extensionsLoading.value || extensionLoading.value))
+const contentLoading = computed(() => loading.value || systemDetailsLoading.value || extensionPageLoading.value)
 const activeExtensionURL = computed(() => {
   const extension = activeExtension.value
   if (!extension?.version || !extension.page) return ''
@@ -2027,7 +2030,12 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
             </header>
 
             <n-alert v-if="error || extensionError || systemDetailsError" type="error" :bordered="false">{{ error || extensionError || systemDetailsError }}</n-alert>
-            <n-spin class="advanced-settings-content" :show="loading || systemDetailsLoading">
+            <n-spin
+              class="advanced-settings-content"
+              :class="{ 'extension-content-spin': extensionPageLoading }"
+              :show="contentLoading"
+              :aria-busy="contentLoading"
+            >
               <section v-if="paneSection === 'display' && config" class="advanced-settings-section">
                 <n-alert v-if="!canEditVideo" type="info" :bordered="false">
                   {{ t('settings.advancedSettings.displaySecondary', 'Another connection controls the video settings. They cannot be changed here.') }}
@@ -2038,7 +2046,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   :read-only="schema?.read_only"
                   :video-codecs="schema?.video_codecs"
                   :video-bitrate-range="schema?.video_bitrate_kbps"
-                  :color-range="schema?.capabilities?.video_color_range === true"
+                  :supports-color-range="schema ? schema.capabilities?.video_color_range === true : undefined"
                 />
                 <footer class="advanced-settings-actions display-settings-actions">
                   <n-button :disabled="saving" @click="load">{{ t('common.refresh', 'Reload') }}</n-button>
@@ -2255,7 +2263,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
               </section>
 
               <section v-else-if="paneSection === 'resources'" class="advanced-settings-section">
-                <ResourceMonitorPage :extensions="extensions" />
+                <ResourceMonitorPage :extensions="extensions" :can-manage="canManageSettings" :gadget="status?.hid?.gadget" />
               </section>
 
               <section v-else-if="paneSection === 'sessions'" class="advanced-settings-section">
@@ -2444,9 +2452,15 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   </section>
 
                   <section class="system-settings-group">
-                    <h2>{{ t('settings.advancedSettings.systemPage.osSpecifications', 'OneKVM OS specifications') }}</h2>
+                    <div class="system-settings-group-header">
+                      <h2>{{ t('settings.advancedSettings.systemPage.osSpecifications', 'OneKVM OS specifications') }}</h2>
+                      <n-button size="small" secondary tag="a" :href="machineIssueURL(status.machine || schema?.machine)" target="_blank" rel="noopener noreferrer">
+                        <template #icon><ExternalLink :size="14" aria-hidden="true" /></template>
+                        {{ t('settings.advancedSettings.systemPage.reportBug', 'Report a bug') }}
+                      </n-button>
+                    </div>
                     <dl class="system-spec-list">
-                      <div>
+                      <div class="system-spec-edition">
                         <dt>{{ t('settings.advancedSettings.systemPage.edition', 'Edition') }}</dt>
                         <dd>OneKVM OS</dd>
                       </div>

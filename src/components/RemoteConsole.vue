@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRef,
 import { WifiOff } from '@/icons'
 
 import { useMouse, type MouseMode } from '@/composables/useMouse'
-import { primaryTouchDevice } from '@/lib/touchscreen'
+import { isCroppedFrame, sameFrameArea, scaledFrameArea, type FrameArea } from '@/lib/frame-area'
+import { primaryTouchDevice, type UsbTouchMode } from '@/lib/touchscreen'
 import { consolePointerCursor } from '@/lib/console-pointer'
 import { consoleConnectionProblem } from '@/lib/console-connection'
 import { statusEvents } from '@/lib/status-events'
@@ -31,10 +32,13 @@ const props = defineProps<{
   state: TransportState
   signalConnected: boolean | null
   hdmiError?: string
+  activeArea?: FrameArea | null
   inputWidth?: number
   inputHeight?: number
   serverUnavailable: boolean
   mouseMode: MouseMode
+  touchMode: UsbTouchMode
+  ipadPageSwipe?: boolean
   scrollInterval: number
   mouseReportRate: number
   hideLocalCursor?: boolean
@@ -53,6 +57,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:trackpad': [open: boolean]
   metadata: [width: number, height: number]
+  'displayed-crop': [area: FrameArea | null]
   'canvas-size': [width: number, height: number]
   fps: [value: number]
   bitrate: [value: number]
@@ -61,11 +66,13 @@ const emit = defineEmits<{
 }>()
 
 const stage = ref<HTMLElement | null>(null)
+const picture = ref<HTMLElement | null>(null)
 const video = ref<HTMLVideoElement | null>(null)
 const remoteAudio = ref<HTMLAudioElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const inputSurface = ref<HTMLElement | null>(null)
-const trackpadOn = computed(() => Boolean(props.trackpad))
+const ipadTrackpad = computed(() => props.touchMode === 'ipad_trackpad')
+const trackpadOn = computed(() => Boolean(props.trackpad) && !ipadTrackpad.value)
 const hidEnabled = computed(() => !trackpadOn.value && !props.keyboardBlocked && !displayMotion.rotating.value)
 const hidCursor = ref<string | undefined>(undefined)
 let lastPointer: { x: number; y: number } | null = null
@@ -86,11 +93,11 @@ const mediaError = ref(false)
 const reconnecting = ref(false)
 const mjpegReload = ref(0)
 let detachVideo: (() => void) | undefined
-const detachFrameProvider = registerConsoleFrameProvider(async () => {
+const detachFrameProvider = registerConsoleFrameProvider(async raw => {
   const source = isMJPEG.value ? canvas.value : video.value
   if (!source || !hasFrame.value || mediaError.value || transportFailed.value || connectionProblem.value ||
       props.signalConnected !== true || props.hdmiError) throw new Error('CONSOLE_FRAME_UNAVAILABLE')
-  return encodeConsoleFrame(source)
+  return encodeConsoleFrame(source, raw ? null : props.activeArea)
 }, () => stage.value)
 let detachAudio: (() => void) | undefined
 let unsubscribeBitrate: (() => void) | undefined
@@ -168,6 +175,14 @@ const loadingMessage = computed(() => hasFrame.value
   : t('screen.connectingVideo', 'Connecting to video…'))
 const frameWidth = ref(0)
 const frameHeight = ref(0)
+const crop = computed<FrameArea | null>((previous) => {
+  const next = scaledFrameArea(props.activeArea, frameWidth.value, frameHeight.value)
+  if (!isCroppedFrame(next)) return null
+  return previous && sameFrameArea(next, previous) ? previous : next
+})
+watch(() => hasFrame.value && !connectionProblem.value && !transportFailed.value && !props.hdmiError &&
+  props.signalConnected === true ? crop.value : null, area => emit('displayed-crop', area), { flush: 'post' })
+const visibleSize = computed(() => ({ width: crop.value?.width ?? frameWidth.value, height: crop.value?.height ?? frameHeight.value }))
 const displayPixelRatio = ref(1)
 const stageWidth = shallowRef(0)
 const stageHeight = shallowRef(0)
@@ -188,7 +203,7 @@ function syncDisplayPixelRatio() {
 const pictureSize = computed(() => {
   if (frameWidth.value <= 0 || frameHeight.value <= 0)
     return undefined
-  const source = rotatedVideoSize(frameWidth.value, frameHeight.value, props.videoRotation)
+  const source = rotatedVideoSize(visibleSize.value.width, visibleSize.value.height, props.videoRotation)
   return !trackpadOn.value && props.videoFit === 'original'
     ? originalCssSize(source.width, source.height, displayPixelRatio.value)
     : paintedCssSize(stageWidth.value, stageHeight.value, source.width, source.height, 'stretch')
@@ -200,14 +215,20 @@ const mediaStyle = computed(() => {
   const size = pictureSize.value
   if (!size) return undefined
   const media = rotatedVideoSize(size.width, size.height, props.videoRotation)
+  const area = crop.value
+  const scaleX = media.width / visibleSize.value.width
+  const scaleY = media.height / visibleSize.value.height
+  const dx = area ? (area.frame_width / 2 - area.x - area.width / 2) * scaleX : 0
+  const dy = area ? (area.frame_height / 2 - area.y - area.height / 2) * scaleY : 0
+  const angle = props.videoRotation * Math.PI / 180
   return {
     position: 'absolute' as const,
     inset: 'auto',
-    left: '50%',
-    top: '50%',
+    left: `calc(50% + ${dx*Math.cos(angle)-dy*Math.sin(angle)}px)`,
+    top: `calc(50% + ${dx*Math.sin(angle)+dy*Math.cos(angle)}px)`,
     margin: '0',
-    width: `${media.width}px`,
-    height: `${media.height}px`,
+    width: `${frameWidth.value * scaleX}px`,
+    height: `${frameHeight.value * scaleY}px`,
     maxWidth: 'none',
     maxHeight: 'none',
     objectFit: 'fill' as const,
@@ -227,7 +248,7 @@ const displayMotion = useVideoDisplayMotion({
   settled: () => { publishCanvasSize(); refreshHidCursor() },
 })
 
-const { floatingButton, floatingMove } = useMouse(
+const { floatingButton, floatingMove, cancelIpadTrackpad } = useMouse(
   inputTarget,
   toRef(props, 'mouseMode'),
   toRef(props, 'scrollInterval'),
@@ -236,11 +257,12 @@ const { floatingButton, floatingMove } = useMouse(
   inputSurface,
   hidEnabled,
   toRef(props, 'videoRotation'),
+  picture, crop, toRef(props, 'touchMode'), toRef(props, 'ipadPageSwipe'),
 )
 // Relative mode on a phone or tablet: Left/Right buttons over the touchpad.
 const touchDevice = primaryTouchDevice()
 const touchButtonsShown = computed(() =>
-  touchDevice && props.mouseMode === 'relative' && hidEnabled.value && !props.inputSuspended)
+  touchDevice && props.mouseMode === 'relative' && !ipadTrackpad.value && hidEnabled.value && !props.inputSuspended)
 
 function updateMetadata() {
   if (!video.value) return
@@ -250,13 +272,13 @@ function updateMetadata() {
 }
 
 function publishCanvasSize() {
-  const target = inputTarget.value ?? stage.value
+  const target = picture.value ?? stage.value
   if (!target) return
   const painted = paintedCssSize(
     target.clientWidth,
     target.clientHeight,
-    frameWidth.value,
-    frameHeight.value,
+    visibleSize.value.width,
+    visibleSize.value.height,
     trackpadOn.value ? 'stretch' : props.videoFit,
   )
   const device = canvasDeviceSize(painted.width, painted.height, displayPixelRatio.value)
@@ -336,7 +358,7 @@ function refreshHidCursor(clientX?: number, clientY?: number) {
   const inside = Boolean(target && source.width > 0) && mapAbsoluteMouse(
     x,
     y,
-    target!.getBoundingClientRect(),
+    (picture.value ?? target!).getBoundingClientRect(),
     source.width,
     source.height,
     hidFit(),
@@ -362,9 +384,9 @@ function onHidPointerLeave() {
 
 function sourceSize() {
   const element = inputTarget.value
-  const width = frameWidth.value
+  const width = visibleSize.value.width
     || (element instanceof HTMLVideoElement ? element.videoWidth : element instanceof HTMLCanvasElement ? element.width : 0)
-  const height = frameHeight.value
+  const height = visibleSize.value.height
     || (element instanceof HTMLVideoElement ? element.videoHeight : element instanceof HTMLCanvasElement ? element.height : 0)
   return { width, height }
 }
@@ -382,7 +404,7 @@ function sendTrackpadAbsolute(buttons: number, releasing = false) {
   const hid = mapAbsoluteMouse(
     frame.left + point.x,
     frame.top + point.y,
-    videoEl.getBoundingClientRect(),
+    (picture.value ?? videoEl).getBoundingClientRect(),
     source.width,
     source.height,
     'stretch',
@@ -443,7 +465,7 @@ async function prepareTrackpadView() {
   if (viewOverflows(zoomView.scale)) sendTrackpadAbsolute(trackpadButtons.value)
 }
 
-defineExpose({ focusVideo })
+defineExpose({ focusVideo, cancelIpadTrackpad })
 
 watch(trackpadOn, (open) => {
   trackpadFramed = false
@@ -539,7 +561,7 @@ watch(
     <ConnectionTrace v-if="connectionAnimation !== false" :usb-connected="Boolean(usbConnected)" :video-connected="playing" />
     <audio ref="remoteAudio" class="console-remote-audio" autoplay playsinline />
     <div class="console-viewport" :style="viewportStyle">
-    <div class="console-picture" :style="pictureStyle">
+    <div ref="picture" class="console-picture" :style="pictureStyle" :class="{ cropped: crop }">
     <video
       id="screen"
       ref="video"
@@ -686,4 +708,5 @@ watch(
   width: 100%;
   height: 100%;
 }
+.console-picture.cropped { overflow: hidden; }
 </style>

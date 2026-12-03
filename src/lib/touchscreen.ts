@@ -5,6 +5,18 @@
 import { COARSE_POINTER_QUERY } from './mobile-viewport.ts'
 
 export type MouseMode = 'absolute' | 'relative' | 'touchscreen'
+export type UsbTouchMode = 'touchscreen' | 'ipad' | 'ipad_pointer' | 'ipad_trackpad'
+type UsbTouchStatus = { touch_mode?: UsbTouchMode; touch_modes?: UsbTouchMode[]; ipad_pointer?: boolean }
+
+export function supportsIpadTrackpad(hid?: UsbTouchStatus | null) {
+  return hid?.touch_modes?.includes('ipad_trackpad') === true
+}
+
+export function usbTouchMode(hid?: UsbTouchStatus | null): UsbTouchMode {
+  const mode = hid?.touch_mode
+  if (mode && (mode !== 'ipad_trackpad' || supportsIpadTrackpad(hid))) return mode
+  return hid?.ipad_pointer ? 'ipad_pointer' : 'touchscreen'
+}
 
 /** Phones and tablets, where a finger is the primary pointer. */
 export function primaryTouchDevice() {
@@ -26,12 +38,14 @@ export function parseMouseMode(stored: string | null, touchDevice: boolean): Mou
 /**
  * What a pointer on the picture does in each mouse mode: fingers click where
  * they touch in Absolute, drive a full-screen touchpad in Relative and become
- * touchscreen contacts in Touchscreen. A mouse follows the mode as usual.
+ * touchscreen contacts in Touchscreen. In iPad Touch an absolute mouse
+ * supplies one contact with its primary button.
  */
-export type PointerRole = 'mouse' | 'direct' | 'touchpad' | 'contacts'
+export type PointerRole = 'mouse' | 'direct' | 'touchpad' | 'contacts' | 'ipad-mouse'
 
-export function pointerRole(mode: MouseMode, pointerType: string): PointerRole {
-  if (pointerType === 'mouse') return 'mouse'
+export function pointerRole(mode: MouseMode, pointerType: string, usbMode?: UsbTouchMode): PointerRole {
+  if (usbMode === 'ipad_trackpad') return 'contacts'
+  if (pointerType === 'mouse') return usbMode === 'ipad' && mode !== 'relative' ? 'ipad-mouse' : 'mouse'
   if (mode === 'touchscreen') return 'contacts'
   if (mode === 'relative' && pointerType === 'touch') return 'touchpad'
   return 'direct'
@@ -58,8 +72,10 @@ export const TOUCHSCREEN_MAX_CONTACTS = 10
 export const TOUCHSCREEN_KEEPALIVE_MS = 200
 export const TOUCH_REPORT_TYPE = 5
 export const TOUCH_CONTACT_TOUCHING = 1
+const TOUCH_REPORT_COMPLETED = 0x80
 const TOUCH_CONTACT_BYTES = 6
 const TOUCH_ABSOLUTE_MAX = 0x7fff
+export type IpadTrackpadReport = 'update' | 'release' | 'cancel'
 
 export interface TouchContact {
   /** Contact id, 0..9. */
@@ -162,15 +178,17 @@ const clampTouchAxis = (value: number) =>
 
 /**
  * Binary report: [5, n, n × (id u8, flags u8, x u16 LE, y u16 LE)], 1 ≤ n ≤ 10.
- * Returns null for an empty list; an empty report is never sent.
+ * iPad trackpad uses [5, 0] to cancel and the count's high bit for a normal lift.
  */
-export function encodeTouchReport(contacts: readonly TouchContact[]): Uint8Array | null {
+export function encodeTouchReport(contacts: readonly TouchContact[], trackpad?: IpadTrackpadReport): Uint8Array | null {
+  if (trackpad === 'cancel') return Uint8Array.of(TOUCH_REPORT_TYPE, 0)
   const count = Math.min(contacts.length, TOUCHSCREEN_MAX_CONTACTS)
   if (count < 1) return null
   const report = new Uint8Array(2 + count * TOUCH_CONTACT_BYTES)
   const view = new DataView(report.buffer)
   report[0] = TOUCH_REPORT_TYPE
   report[1] = count
+  if (trackpad === 'release') report[1] |= TOUCH_REPORT_COMPLETED
   for (let index = 0; index < count; index += 1) {
     const contact = contacts[index]
     const offset = 2 + index * TOUCH_CONTACT_BYTES

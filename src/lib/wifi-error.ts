@@ -6,5 +6,14 @@ export function wifiErrorText(raw: string, translate: (path: string, fallback: s
   if (raw === 'Wi-Fi connection already in progress') {
     return translate('network.wifi.connectionInProgress', 'A Wi-Fi connection is already in progress. Please wait.')
   }
+  if (raw === "WPS timed out. Press the router's WPS button and try again.") {
+    return translate('network.wifi.wpsTimeout', 'WPS timed out. Press the WPS button on your router and try again.')
+  }
+  if (raw === 'WPS cancelled') {
+    return translate('network.wifi.wpsCancelled', 'WPS pairing cancelled.')
+  }
+  if (raw.startsWith('WPS ') || raw.includes(' WPS')) {
+    return translate('network.wifi.wpsFailed', 'WPS pairing failed. Check that your router supports WPS and try again.')
+  }
   return raw
 }

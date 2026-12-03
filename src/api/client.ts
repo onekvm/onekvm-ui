@@ -1,3 +1,5 @@
+import type { FrameArea } from '@/lib/frame-area'
+import type { UsbTouchMode } from '@/lib/touchscreen'
 import { createExtensionQuery, extensionRequestChange } from '../lib/extension-query.ts'
 import type { WifiApNetwork } from '../lib/wifi-ap-network'
 import { resolveServiceURL, serviceBaseUrl, serviceURL, serviceWebSocketURL } from './service-url.ts'
@@ -151,6 +153,8 @@ export interface WifiStatus {
   radio_generation?: string | null
   ap_expires_in: number | null
   connecting: boolean
+  wps_supported?: boolean
+  wps_waiting?: boolean
   connected: boolean
   station_ssid: string
   station_address: string
@@ -733,6 +737,10 @@ export interface OneKVMStatus {
     available: boolean
     connected: boolean
     gamepad?: boolean
+    ipad_pointer?: boolean
+    touch_mode?: UsbTouchMode
+    touch_modes?: UsbTouchMode[]
+    active_area?: FrameArea | null
     macro_generation?: number
     macro_owner?: string | null
     write_stalled?: boolean
@@ -834,6 +842,33 @@ export interface ResourceHistory {
   window_seconds: number
   samples: ResourceSample[]
   services: ServiceResourceUsage[]
+}
+
+export interface SystemProcess {
+  pid: number
+  parent_pid?: number
+  name: string
+  start_time: string
+  memory_bytes: number
+  cpu_percent?: number | null
+  protection: 'kernel' | 'system' | 'one_kvm' | 'exited' | 'permission' | 'unavailable' | null
+}
+
+export interface DnsCacheRecord {
+  name: string
+  record_type: string
+  interface: string | null
+  answers: string[]
+  status: string | null
+  ttl_seconds: number
+}
+
+export interface SystemNetworkSocket {
+  protocol: 'tcp' | 'udp'
+  local: string
+  remote: string | null
+  tcp_state: string | null
+  owners: { pid: number; name: string }[]
 }
 
 export interface OnlineSession {
@@ -1106,6 +1141,7 @@ export interface ExtensionPackagePreview extends ExtensionSummary {
   package_name: string
   architecture: string
   bundle: boolean
+  permissions?: string[]
   packages?: ExtensionPackageContent[]
   preview_icon_data_url?: string
 }
@@ -1968,6 +2004,9 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(config),
     }),
+  saveActiveArea: (area: FrameArea | null) => request<FrameArea | null>('/api/config/input/active-area', {
+    method: 'PUT', body: JSON.stringify(area),
+  }),
   getInputConfig: () => request<InputConfig>('/api/config/input', { cache: 'no-store' }),
   saveInputConfig: (input: InputConfig) =>
     request<InputConfig>('/api/config/input', {
@@ -2068,6 +2107,16 @@ export const api = {
   getStatus: () => request<OneKVMStatus>('/api/status', { cache: 'no-store' }),
   getStorageStatusEventsURL: () => `${serviceBaseUrl()}/api/system/storage/events`,
   getResources: () => request<ResourceHistory>('/api/resources'),
+  getSystemProcesses: (sampleCpu = false) =>
+    request<SystemProcess[]>(`/api/system/processes${sampleCpu ? '?sample_cpu=true' : ''}`, { cache: 'no-store' }),
+  getDnsCache: () => request<DnsCacheRecord[]>('/api/system/dns-cache', { cache: 'no-store' }),
+  getNetworkSockets: (listening: boolean) => request<SystemNetworkSocket[]>(
+    `/api/system/network-sockets${listening ? '?listening=true' : ''}`, { cache: 'no-store' },
+  ),
+  terminateSystemProcess: (process: Pick<SystemProcess, 'pid' | 'start_time'>) =>
+    request<void>(`/api/system/processes/${process.pid}/terminate`, {
+      method: 'POST', body: JSON.stringify({ start_time: process.start_time }),
+    }),
   getSessions: () => request<OnlineSession[]>('/api/sessions', { cache: 'no-store' }),
   getLogs: async (lines = 250) =>
     (await request<LogResponse>(`/api/logs?lines=${encodeURIComponent(lines)}`)).lines,
@@ -2125,6 +2174,10 @@ export const api = {
 	getWifiStatus: (interfaceName = '') => request<WifiStatus>(`/api/network/wifi?interface=${encodeURIComponent(interfaceName)}`, { cache: 'no-store' }),
 	scanWifi,
 	connectWifi: (ssid: string, password?: string, interfaceName = '', ip?: WifiIpConfig) => request<WifiStatus>('/api/network/wifi/connect', { method: 'POST', body: JSON.stringify({ interface: interfaceName, ssid, password, ip }) }),
+  pairWifiWps: (start: boolean, interfaceName = '') => request<WifiStatus>('/api/network/wifi/wps', {
+    method: start ? 'POST' : 'DELETE',
+    body: JSON.stringify({ interface: interfaceName }),
+  }),
   saveWifiNetwork: (profile: WifiProfileSettings) => request<WifiStatus>('/api/network/wifi/saved', { method: 'POST', body: JSON.stringify(profile) }),
   forgetWifiNetwork: (ssid: string, interfaceName = '') => request<WifiStatus>('/api/network/wifi/saved', { method: 'DELETE', body: JSON.stringify({ interface: interfaceName, ssid }) }),
 	setWifiAp: (enabled: boolean) => request<WifiStatus>('/api/network/wifi/ap', { method: 'POST', body: JSON.stringify({ enabled }) }),

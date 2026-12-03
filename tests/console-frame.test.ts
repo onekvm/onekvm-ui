@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { captureConsoleFrame, registerConsoleFrameProvider, encodeConsoleFrame, captureConsoleSelectionFrame } from '../src/lib/console-frame.ts'
+import { captureConsoleFrame, captureRawConsoleFrame, registerConsoleFrameProvider, encodeConsoleFrame, captureConsoleSelectionFrame } from '../src/lib/console-frame.ts'
+import { centeredFrameArea, detectFrameArea } from '../src/lib/frame-area.ts'
 
 await assert.rejects(captureConsoleFrame, /CONSOLE_FRAME_UNAVAILABLE/)
 const frame = { blob: new Blob(['png']), width: 1920, height: 1080 }
@@ -38,3 +39,22 @@ release()
 resolve(frame)
 await assert.rejects(selecting, /CONSOLE_FRAME_UNAVAILABLE/)
 console.log('console selection target ownership and lifetime: passed')
+
+const crop = centeredFrameArea(1920, 1080, 4 / 3)
+const calls: number[][] = []
+Object.assign(globalThis, { document: { createElement: () => ({
+  getContext: () => ({drawImage: (_source: unknown, ...args: number[]) => calls.push(args)}),
+  toBlob: (done: (b: Blob) => void) => done(new Blob()),
+}) } })
+const source = Object.assign(new Video(), { readyState: 4 }) as unknown as HTMLVideoElement
+const detach = registerConsoleFrameProvider(raw => encodeConsoleFrame(source, raw ? null : crop))
+assert.equal((await captureConsoleFrame()).width, 1440)
+assert.equal((await captureRawConsoleFrame()).width, 1920)
+assert.deepEqual(calls[0], [240, 0, 1440, 1080, 0, 0, 1440, 1080])
+detach()
+
+const pixels = new Uint8ClampedArray(96 * 72 * 4)
+assert.equal(detectFrameArea(pixels, 96, 72, 'vertical'), null)
+for (let y = 12; y < 60; y++) pixels.fill(180, y * 96 * 4, (y + 1) * 96 * 4)
+assert.deepEqual(detectFrameArea(pixels, 96, 72, 'vertical'), { frame_width: 96, frame_height: 72, x: 0, y: 12, width: 96, height: 48 })
+assert.equal(detectFrameArea(pixels, 96, 72, 'horizontal'), null)

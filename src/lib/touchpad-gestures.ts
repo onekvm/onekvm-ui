@@ -47,6 +47,10 @@ export class TouchpadGesture {
     return this.fingers.size > 0
   }
 
+  has(id: number) {
+    return this.fingers.has(id)
+  }
+
   down(id: number, x: number, y: number): TouchpadAction[] {
     this.fingers.set(id, { x, y })
     if (this.fingers.size === 1 && !this.scrolling) {

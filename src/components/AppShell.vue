@@ -18,7 +18,7 @@ import { useDeviceInputSettings } from '@/composables/useDeviceInputSettings'
 import { useKeyboardLockOverlay } from '@/composables/useKeyboardLockOverlay'
 import { hasPermission } from '@/build'
 import { type MouseMode } from '@/composables/useMouse'
-import { parseMouseMode, primaryTouchDevice } from '@/lib/touchscreen'
+import { parseMouseMode, primaryTouchDevice, usbTouchMode } from '@/lib/touchscreen'
 import { parseVideoFit, parseVideoRotation, VIDEO_FIT_KEY, VIDEO_ROTATION_KEY, type VideoFit, type VideoRotation } from '@/lib/video-fit'
 import {
   parseToolbarDock,
@@ -36,6 +36,7 @@ import {
   settingsAppActive,
 } from '@/lib/settings-nav'
 import { storedHideLocalCursor } from '@/lib/console-pointer'
+import type { FrameArea } from '@/lib/frame-area'
 import { sanitizeMagicKey } from '@/lib/keyboard-magic'
 import { resolveConsoleTitle } from '@/lib/console-title'
 import { consumeConsoleBack, lockConsoleHistory } from '@/lib/history-lock'
@@ -76,6 +77,7 @@ const KeyboardShortcutDrawer = defineAsyncComponent(() => import('./KeyboardShor
 const VirtualKeyboard = defineAsyncComponent(() => import('./VirtualKeyboard.vue'))
 
 const MOUSE_MODE_KEY = 'nano-kvm-mouse-mode'
+const IPAD_PAGE_SWIPE_KEY = 'onekvm-ipad-page-swipe'
 const HIDE_LOCAL_CURSOR_KEY = 'onekvm-hide-local-cursor'
 const RIGHT_CONTROL_AS_META_KEY = 'onekvm-right-control-as-meta'
 const SWAP_COMMAND_CTRL_KEY = 'onekvm-swap-command-ctrl'
@@ -144,7 +146,7 @@ watch(() => toolbox.recording, activity => {
   focusConsole()
 })
 const fullscreen = ref(false)
-const performanceOpen = ref(localStorage.getItem(PERFORMANCE_OVERLAY_KEY) !== 'false')
+const performancePreference = ref(localStorage.getItem(PERFORMANCE_OVERLAY_KEY))
 const performanceOrigin = ref<{ x: number, y: number } | null>(null)
 const rightControlAsMeta = ref(localStorage.getItem(RIGHT_CONTROL_AS_META_KEY) === 'true')
 const swapCommandCtrl = ref(localStorage.getItem(SWAP_COMMAND_CTRL_KEY) === 'true')
@@ -152,7 +154,25 @@ const magicKey = ref(sanitizeMagicKey(localStorage.getItem(MAGIC_KEY_STORAGE)))
 const userShortcuts = ref<KeyboardShortcut[]>(loadLocalShortcuts())
 const deviceShortcuts = ref<KeyboardShortcut[]>([])
 const keyboardLayout = ref<KeyboardLayout>('us')
-const mouseMode = ref<MouseMode>(parseMouseMode(localStorage.getItem(MOUSE_MODE_KEY), primaryTouchDevice()))
+const touchDevice = primaryTouchDevice()
+const status = ref<OneKVMStatus | null>(null)
+const touchMode = computed(() => usbTouchMode(status.value?.hid))
+const mouseModePreference = ref(localStorage.getItem(MOUSE_MODE_KEY))
+const mouseMode = computed({
+  get: () => parseMouseMode(mouseModePreference.value ?? (touchMode.value === 'ipad' ? 'touchscreen' : null), touchDevice),
+  set: (mode: MouseMode) => {
+    mouseModePreference.value = mode
+    localStorage.setItem(MOUSE_MODE_KEY, mode)
+  },
+})
+const ipadPageSwipe = ref(localStorage.getItem(IPAD_PAGE_SWIPE_KEY) === 'true')
+const performanceOpen = computed({
+  get: () => performancePreference.value === 'true',
+  set: (open: boolean) => {
+    performancePreference.value = String(open)
+    localStorage.setItem(PERFORMANCE_OVERLAY_KEY, String(open))
+  },
+})
 const videoFit = ref<VideoFit>(parseVideoFit(localStorage.getItem(VIDEO_FIT_KEY)))
 const videoRotation = shallowRef<VideoRotation>(parseVideoRotation(localStorage.getItem(VIDEO_ROTATION_KEY)))
 const {
@@ -164,8 +184,18 @@ const {
   onError: () => message.error(t('settings.mouse.saveFailed', 'Failed to save mouse settings')),
 })
 const trackpadOpen = ref(false)
+watch(touchMode, (mode, _previous, onCleanup) => {
+  if (mode === 'ipad_trackpad') trackpadOpen.value = false
+  if (mode === 'ipad') {
+    const hint = message.info(
+      () => t('mouse.ipadZoomNotice', 'To use iPad multi-touch, turn on Zoom on the iPad you are controlling.'),
+      { duration: 8000, closable: true },
+    )
+    onCleanup(() => hint.destroy())
+  }
+})
 const hideLocalCursor = ref(storedHideLocalCursor(localStorage.getItem(HIDE_LOCAL_CURSOR_KEY)))
-const status = ref<OneKVMStatus | null>(null)
+const displayedCrop = shallowRef<FrameArea | null>(null)
 watch(() => status.value?.identity?.message_placement, setMessagePlacement, { immediate: true })
 const msdStatus = ref<MSDStatus | null>(null)
 const browserISOProgress = shallowRef<BrowserISOProgress | null>(null)
@@ -215,14 +245,13 @@ watch(() => status.value?.hid.macro_generation, async (generation, previous) => 
 const keyboardBlocked = computed(
   () => pipActive.value || macroInputReset.value || Boolean(status.value?.hid.macro_owner) || toolbox.inputBlocked || advancedSettingsOpen.value || accountOpen.value || shortcutDialogOpen.value || toolbarOverlayOpen.value || videoFallbackShown.value,
 )
-watch(mouseMode, (value) => localStorage.setItem(MOUSE_MODE_KEY, value))
+watch(ipadPageSwipe, (value) => localStorage.setItem(IPAD_PAGE_SWIPE_KEY, String(value)))
 watch(videoFit, (value) => localStorage.setItem(VIDEO_FIT_KEY, value))
 watch(videoRotation, (value) => localStorage.setItem(VIDEO_ROTATION_KEY, String(value)))
 watch(hideLocalCursor, (value) => localStorage.setItem(HIDE_LOCAL_CURSOR_KEY, String(value)))
 watch(rightControlAsMeta, (value) => localStorage.setItem(RIGHT_CONTROL_AS_META_KEY, String(value)))
 watch(swapCommandCtrl, (value) => localStorage.setItem(SWAP_COMMAND_CTRL_KEY, String(value)))
 watch(magicKey, (value) => localStorage.setItem(MAGIC_KEY_STORAGE, value))
-watch(performanceOpen, (value) => localStorage.setItem(PERFORMANCE_OVERLAY_KEY, String(value)))
 // Without a video backend, transport fallbacks cannot help; keep the console
 // status visible and leave keyboard and mouse input available.
 const videoFallbackShown = computed(
@@ -303,6 +332,7 @@ function updateUserShortcuts(shortcuts: KeyboardShortcut[]) {
 }
 
 function closeSession() {
+  remoteConsole.value?.cancelIpadTrackpad()
   contributionGeneration += 1
   clearExtensionConsoles()
   return onekvm.close()
@@ -673,6 +703,7 @@ onBeforeUnmount(() => {
           :console-title="consoleTitle"
           :username="auth.username"
           :mouse-mode="mouseMode"
+          :ipad-page-swipe="ipadPageSwipe"
           :scroll-interval="scrollInterval"
           :mouse-report-rate="mouseReportRate"
           :hide-local-cursor="hideLocalCursor"
@@ -680,6 +711,7 @@ onBeforeUnmount(() => {
           :video-fit="videoFit"
           :video-rotation="videoRotation"
           :status="status"
+          :displayed-crop="displayedCrop"
           :msd-status="msdStatus"
           :browser-iso-progress="browserISOProgress"
           :media-transfer="mediaTransfer"
@@ -714,6 +746,7 @@ onBeforeUnmount(() => {
           @update:video-fit="videoFit = $event"
           @update:video-rotation="videoRotation = $event"
           @update:mouse-mode="mouseMode = $event"
+          @update:ipad-page-swipe="ipadPageSwipe = $event"
           @update:scroll-interval="updateScrollInterval"
           @update:mouse-report-rate="updateMouseReportRate"
           @update:hide-local-cursor="hideLocalCursor = $event"
@@ -728,10 +761,13 @@ onBeforeUnmount(() => {
           :state="state"
           :signal-connected="status?.video.hdmi_connected ?? null"
           :hdmi-error="status?.video.hdmi_error ?? ''"
+          :active-area="status?.hid.active_area"
           :input-width="status?.video.input_width ?? 0"
           :input-height="status?.video.input_height ?? 0"
           :server-unavailable="serverUnavailable"
           :mouse-mode="mouseMode"
+          :touch-mode="touchMode"
+          :ipad-page-swipe="ipadPageSwipe"
           :scroll-interval="scrollInterval"
           :mouse-report-rate="mouseReportRate"
           :hide-local-cursor="hideLocalCursor"
@@ -746,6 +782,7 @@ onBeforeUnmount(() => {
           :usb-connected="Boolean(status?.hid.connected)"
           :connection-animation="Boolean(status) && status?.identity?.connection_animation !== false"
           @metadata="setMetadata"
+          @displayed-crop="displayedCrop = $event"
           @canvas-size="setCanvasSize"
           @fps="videoFps = $event"
           @bitrate="videoBitrate = $event"
@@ -769,6 +806,7 @@ onBeforeUnmount(() => {
           :color-range="state.videoMode !== 'mjpeg' || status?.video.actual_codec === 'mjpeg' ? status?.video.color_range : undefined"
           :transport="state.videoMode"
           :webrtc-connection="webrtcConnection"
+          :active-area="status?.hid.active_area"
           :input-width="status?.video.input_width ?? 0"
           :input-height="status?.video.input_height ?? 0"
           :capture-latency-us="status?.video.capture_latency_us ?? 0"

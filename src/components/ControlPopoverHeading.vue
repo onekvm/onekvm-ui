@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 defineProps<{
   icon: Component
   title: string
-  subtitle: string
+  subtitle?: string
 }>()
 </script>
 
@@ -13,7 +13,7 @@ defineProps<{
     <span class="control-popover-heading-icon" aria-hidden="true"><component :is="icon" :size="16" /></span>
     <span class="control-popover-heading-text">
       <strong>{{ title }}</strong>
-      <small>{{ subtitle }}</small>
+      <small v-if="subtitle">{{ subtitle }}</small>
     </span>
   </div>
 </template>

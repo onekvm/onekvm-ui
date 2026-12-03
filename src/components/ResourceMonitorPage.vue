@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   api,
   extensionTranslation,
   type ExtensionSummary,
+  type OneKVMConfig,
   type ResourceHistory,
   type ServiceResourceUsage,
 } from '@/api/client'
@@ -18,14 +19,24 @@ import {
   type ResourceServiceSortKey,
   type ResourceServiceStatusFilter,
 } from '@/lib/resource-services'
+import { usbEndpointUse, type USBGadget } from '@/lib/usb-capacity'
 
 import ResourceChart, { type ResourceChartSeries } from './ResourceChart.vue'
+import DnsCacheList from './DnsCacheList.vue'
+import NetworkSocketList from './NetworkSocketList.vue'
+import SystemProcessList from './SystemProcessList.vue'
+import USBEndpointUsage from './USBEndpointUsage.vue'
 
-const props = defineProps<{ extensions: ExtensionSummary[] }>()
+const props = defineProps<{ extensions: ExtensionSummary[]; canManage: boolean; gadget?: USBGadget }>()
 
+const activeTab = ref('overview')
 const history = ref<ResourceHistory | null>(null)
 const error = ref('')
-let refreshTimer: number | null = null
+const usbConfig = ref<Pick<OneKVMConfig, 'usb' | 'audio'> | null>()
+const usbUsage = computed(() => {
+  if (!usbConfig.value) return undefined
+  return usbEndpointUse(usbConfig.value.usb, usbConfig.value.audio, props.gadget)
+})
 let refreshing = false
 
 const samples = computed(() => history.value?.samples || [])
@@ -175,16 +186,26 @@ async function refresh() {
   }
 }
 
-onMounted(() => {
+watch(activeTab, (tab, _, onCleanup) => {
+  if (tab !== 'overview') return
+  let active = true
+  void api.getConfig().then(({ usb, audio }) => {
+    if (active) usbConfig.value = { usb, audio }
+  }, () => {
+    if (active) usbConfig.value = null
+  })
   void refresh()
-  refreshTimer = window.setInterval(refresh, 2000)
-})
-onBeforeUnmount(() => {
-  if (refreshTimer !== null) window.clearInterval(refreshTimer)
-})
+  const refreshTimer = window.setInterval(refresh, 2000)
+  onCleanup(() => {
+    active = false
+    window.clearInterval(refreshTimer)
+  })
+}, { immediate: true })
 </script>
 
 <template>
+<n-tabs v-model:value="activeTab" type="line" class="host-tabs resource-monitor-tabs" :animated="false" show-scroll-button>
+  <n-tab-pane name="overview" :tab="t('settings.advancedSettings.resourcesPage.overview')">
 <section class="resource-monitor-page">
   <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
   <div class="resource-chart-grid">
@@ -235,6 +256,12 @@ onBeforeUnmount(() => {
       :now-label="t('settings.advancedSettings.resourcesPage.now', 'Now')"
     />
   </div>
+
+  <USBEndpointUsage v-if="usbConfig !== undefined" :used="usbUsage" :gadget="gadget">
+    <template v-if="usbUsage" #details>
+      {{ t('settings.advancedSettings.usbPage.savedEndpointUsage', 'Calculated from the saved USB functions.') }}
+    </template>
+  </USBEndpointUsage>
 
   <section class="resource-services-section">
     <header>
@@ -356,8 +383,24 @@ onBeforeUnmount(() => {
     </div>
   </section>
 </section>
+  </n-tab-pane>
+  <n-tab-pane name="processes" :tab="t('settings.advancedSettings.processesPage.title')">
+    <SystemProcessList :can-manage="canManage" :format-memory="formatBytes" />
+  </n-tab-pane>
+  <n-tab-pane name="dns-cache" :tab="t('settings.advancedSettings.dnsCachePage.title')">
+    <DnsCacheList />
+  </n-tab-pane>
+  <n-tab-pane name="network-connections" :tab="t('settings.advancedSettings.networkSocketsPage.connections')">
+    <NetworkSocketList key="network-connections" />
+  </n-tab-pane>
+  <n-tab-pane name="listening-ports" :tab="t('settings.advancedSettings.networkSocketsPage.listeners')">
+    <NetworkSocketList key="listening-ports" listening />
+  </n-tab-pane>
+</n-tabs>
 </template>
 
 <style scoped>
+.resource-monitor-tabs { min-width: 0; }
+.resource-monitor-tabs :deep(.n-tabs-tab) { min-height: 44px; }
 .resource-usage-note { margin: 12px 14px 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
 </style>

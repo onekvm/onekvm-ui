@@ -1,0 +1,6 @@
+Rust logo by the Rust Project
+Source: https://github.com/rust-lang/rust-artwork/blob/master/logo/rust-logo.png
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The PNG is unmodified. OneKVM displays its silhouette in the theme's muted color.

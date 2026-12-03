@@ -7,6 +7,7 @@ import { USB_GAMEPAD_UI_ENABLED } from '@/lib/ui-features'
 
 import { usbEndpointCosts as endpointCosts, usbEndpointUse, usbFunctionsFit, type USBFunctionOverrides } from '@/lib/usb-capacity'
 import USBCapacityBadge from './USBCapacityBadge.vue'
+import USBEndpointUsage from './USBEndpointUsage.vue'
 import USBAudioDeviceSettings from './USBAudioDeviceSettings.vue'
 
 const props = defineProps<{
@@ -36,14 +37,7 @@ if (usb.value.mouse_interval == null) usb.value.mouse_interval = 0
 const gadget = computed(() => props.gadget)
 const hasBudget = computed(() => Boolean(gadget.value && (gadget.value.in_limit > 0 || gadget.value.out_limit > 0)))
 
-function endpointUse(options: USBFunctionOverrides) {
-  return usbEndpointUse(usb.value, audio.value, gadget.value, options)
-}
-
-const used = computed(() => endpointUse({}))
-const totalCapacity = computed(() => ({ inn: gadget.value?.in_limit ?? 0, out: gadget.value?.out_limit ?? 0 }))
-const capacityUsed = computed(() => used.value.inn + used.value.out)
-const capacityTotal = computed(() => totalCapacity.value.inn + totalCapacity.value.out)
+const used = computed(() => usbEndpointUse(usb.value, audio.value, gadget.value))
 const overBudget = computed(() => {
   if (!hasBudget.value || !gadget.value) return false
   return used.value.inn > gadget.value.in_limit || used.value.out > gadget.value.out_limit
@@ -119,37 +113,14 @@ const remoteWakeup = computed({
       {{ t('settings.advancedSettings.usbPage.restartHint', 'Turning functions on or off, or changing the names below, reconfigures USB immediately. The keyboard and mouse disconnect briefly.') }}
     </n-alert>
 
-    <section v-if="hasBudget && gadget" class="usb-settings-card" :title="gadget.udc || undefined">
-      <header>
-        <h2 class="usb-capacity-heading">
-          {{ t('settings.advancedSettings.usbPage.endpoints', 'USB capacity') }}
-          <USBCapacityBadge
-            :endpoints="totalCapacity"
-            :label="t('settings.advancedSettings.usbPage.capacitySupported', 'This device supports {count} USB capacity units ({in} upstream, {out} downstream).')"
-          />
-        </h2>
-        <p>
-          {{ t('settings.advancedSettings.usbPage.endpointsHint', 'The numbers beside the lightning show USB endpoint counts: ↑ upstream, ↓ downstream. Each direction has its own limit; turn off unused functions when either is full.') }}
-        </p>
-      </header>
-      <dl class="usb-endpoint-budget">
-        <div class="usb-capacity-total" :class="{ 'usb-capacity-exceeded': overBudget }">
-          <dt>{{ t('settings.advancedSettings.usbPage.capacityUsage', 'Used / supported') }}</dt>
-          <dd>{{ capacityUsed }} / {{ capacityTotal }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.advancedSettings.usbPage.endpointsIn', 'Upstream') }}</dt>
-          <dd>{{ used.inn }} / {{ gadget.in_limit }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('settings.advancedSettings.usbPage.endpointsOut', 'Downstream') }}</dt>
-          <dd>{{ used.out }} / {{ gadget.out_limit }}</dd>
-        </div>
-      </dl>
+    <USBEndpointUsage :used="used" :gadget="gadget" :over-budget="overBudget">
+      <template #details>
+        {{ t('settings.advancedSettings.usbPage.endpointsHint', 'The numbers beside the lightning show USB endpoint counts: ↑ upstream, ↓ downstream. Each direction has its own limit; turn off unused functions when either is full.') }}
+      </template>
       <n-alert v-if="overBudget" type="warning" :bordered="false">
         {{ t('settings.advancedSettings.usbPage.endpointsExceeded', 'Too many functions are on. Turn off audio, the microphone, virtual storage, file transfer, or keyboard lights.') }}
       </n-alert>
-    </section>
+    </USBEndpointUsage>
 
     <section class="usb-settings-card">
       <header>
@@ -414,12 +385,6 @@ const remoteWakeup = computed({
 .usb-settings-card header p { margin: 5px 0 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .usb-settings-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .usb-settings-grid :deep(.n-form-item) { margin-bottom: 0; }
-.usb-capacity-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.usb-endpoint-budget { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.usb-endpoint-budget dt { color: var(--muted-foreground); font-size: 11px; }
-.usb-endpoint-budget dd { margin: 2px 0 0; font-size: 18px; font-variant-numeric: tabular-nums; }
-.usb-capacity-total dd { font-weight: 600; }
-.usb-capacity-exceeded dd { color: var(--warning); }
 .usb-function-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .usb-function-list li {
   display: grid;
@@ -437,8 +402,6 @@ const remoteWakeup = computed({
 
 @media (max-width: 760px) {
   .usb-settings-card { padding: 16px 14px; }
-  .usb-endpoint-budget { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .usb-capacity-total { grid-column: 1 / -1; }
   .usb-function-list li { align-items: start; min-height: 56px; }
 }
 </style>

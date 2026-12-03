@@ -12,6 +12,10 @@ export class KeyboardReportState {
     this.send = send
   }
 
+  get active() {
+    return this.sources.size > 0
+  }
+
   subscribeModifiers(listener: (modifiers: number) => void) {
     this.modifierListeners.add(listener)
     listener(this.modifiers)

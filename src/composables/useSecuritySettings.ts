@@ -34,7 +34,7 @@ function formFromSettings(settings: OneKVMServiceSettings): SecuritySettingsForm
     apiMaxFailures: settings.api_protection_max_failures ?? 8,
     apiBanDurationSeconds: settings.api_protection_ban_duration_seconds ?? 600,
     apiScope: settings.api_protection_scope ?? "ip",
-    apiIpv4Prefix: settings.api_protection_ipv4_prefix ?? 24,
+    apiIpv4Prefix: settings.api_protection_ipv4_prefix ?? 32,
     apiIpv6Prefix: settings.api_protection_ipv6_prefix ?? 64,
     apiWindowSeconds: settings.api_protection_window_seconds ?? 10,
     apiRequestsPerSecond: settings.api_protection_requests_per_second ?? 10,

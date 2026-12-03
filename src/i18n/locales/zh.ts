@@ -1200,7 +1200,7 @@ const zh = {
           expiresAt: '到期时间',
           remaining: '剩余时间',
           loginProtection: '登录防爆破',
-          loginProtectionHint: '连续登录失败后，临时封禁配置的 IP 或子网。子网模式默认 IPv4 /24、IPv6 /64。',
+          loginProtectionHint: '连续登录失败后，临时封禁配置的 IP 或子网。子网模式默认 IPv4 /32、IPv6 /64。',
           loginProtectionEnabled: '启用登录防爆破',
           loginProtectionMaxFailures: '封禁前允许的失败次数',
           loginProtectionBanDuration: '封禁时长',

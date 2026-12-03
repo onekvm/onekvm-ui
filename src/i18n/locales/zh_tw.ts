@@ -1200,7 +1200,7 @@ const zh_tw = {
           expiresAt: '到期時間',
           remaining: '剩餘時間',
           loginProtection: '登入防爆破',
-          loginProtectionHint: '連續登入失敗後，暫時封鎖設定的 IP 或子網路。子網路模式預設 IPv4 /24、IPv6 /64。',
+          loginProtectionHint: '連續登入失敗後，暫時封鎖設定的 IP 或子網路。子網路模式預設 IPv4 /32、IPv6 /64。',
           loginProtectionEnabled: '啟用登入防爆破',
           loginProtectionMaxFailures: '封鎖前允許的失敗次數',
           loginProtectionBanDuration: '封鎖時間',

@@ -1201,7 +1201,7 @@ const en = {
           expiresAt: 'Expires at',
           remaining: 'Time remaining',
           loginProtection: 'Login protection',
-          loginProtectionHint: 'Temporarily blocks the configured IP or subnet after repeated failed logins. Subnet defaults: IPv4 /24 and IPv6 /64.',
+          loginProtectionHint: 'Temporarily blocks the configured IP or subnet after repeated failed logins. Subnet defaults: IPv4 /32 and IPv6 /64.',
           loginProtectionEnabled: 'Enable login protection',
           loginProtectionMaxFailures: 'Failed attempts before blocking',
           loginProtectionBanDuration: 'Block duration',

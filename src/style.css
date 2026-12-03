@@ -4383,7 +4383,15 @@ html[data-onekvm-jelly] .host-window-frame {
 .system-online-state > span,
 .system-state-value.connected > span { background: var(--success); box-shadow: 0 0 0 3px rgb(53 200 150 / 12%); }
 .system-settings-group { display: grid; gap: 10px; }
-.system-settings-group > h2 {
+.system-settings-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.system-settings-group > h2,
+.system-settings-group-header > h2 {
   margin: 0;
   color: var(--foreground);
   font-size: 14px;

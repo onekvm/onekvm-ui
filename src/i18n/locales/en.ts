@@ -1450,6 +1450,7 @@ const en = {
           machine: 'Machine',
           ipAddress: 'IP address',
           osSpecifications: 'OneKVM OS specifications',
+          reportBug: 'Report a bug',
           edition: 'Edition',
           version: 'Version',
           kernelVersion: 'Linux kernel',

@@ -1449,6 +1449,7 @@ const zh = {
           machine: '机型标识',
           ipAddress: 'IP 地址',
           osSpecifications: 'OneKVM OS 规格',
+          reportBug: '反馈 Bug',
           edition: '版本类型',
           version: '版本',
           kernelVersion: 'Linux 内核',

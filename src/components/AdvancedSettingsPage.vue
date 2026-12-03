@@ -75,7 +75,7 @@ import { currentLanguage, languageOptions, setLanguage, t } from '@/i18n/runtime
 import { normalizeConsoleSubtitleParts } from '@/lib/console-title'
 import { normalizeToolbarIcons } from '@/lib/toolbar-icons'
 import { audioConfigPatch, normalizeAudioConfig, type AudioConfig } from '@/lib/audio-settings'
-import { machineDisplayName } from '@/lib/machine'
+import { machineDisplayName, machineIssueURL } from '@/lib/machine'
 import { PLUGIN_MARKETPLACE_ID } from '@/lib/cloud-services'
 import { loadMarketplaceInstallPackage } from '@/lib/marketplace-install-client'
 import { fillMarketplaceTemplate, WIREGUARD_MARKETPLACE_ID, type MarketplaceInstallPackage } from '@/lib/marketplace-install'
@@ -2452,7 +2452,13 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   </section>
 
                   <section class="system-settings-group">
-                    <h2>{{ t('settings.advancedSettings.systemPage.osSpecifications', 'OneKVM OS specifications') }}</h2>
+                    <div class="system-settings-group-header">
+                      <h2>{{ t('settings.advancedSettings.systemPage.osSpecifications', 'OneKVM OS specifications') }}</h2>
+                      <n-button size="small" secondary tag="a" :href="machineIssueURL(status.machine || schema?.machine)" target="_blank" rel="noopener noreferrer">
+                        <template #icon><ExternalLink :size="14" aria-hidden="true" /></template>
+                        {{ t('settings.advancedSettings.systemPage.reportBug', 'Report a bug') }}
+                      </n-button>
+                    </div>
                     <dl class="system-spec-list">
                       <div>
                         <dt>{{ t('settings.advancedSettings.systemPage.edition', 'Edition') }}</dt>

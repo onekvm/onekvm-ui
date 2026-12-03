@@ -75,6 +75,10 @@ const keyboardReports: { keys: number[]; modifiers: number }[] = []
 const mouseReports: { buttons: number }[] = []
 const hidMock = {
   keyboardState: new KeyboardReportState((keys, modifiers) => keyboardReports.push({ keys, modifiers })),
+  subscribe(listener: (state: { controlReady: boolean; connection: string }) => void) {
+    listener({ controlReady: true, connection: 'connected' })
+    return () => {}
+  },
   sendAbsoluteMouse: (buttons: number) => mouseReports.push({ buttons }),
   sendRelativeMouse: (buttons: number) => mouseReports.push({ buttons }),
 }

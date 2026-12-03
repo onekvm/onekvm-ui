@@ -230,8 +230,18 @@ const colorRangeOptions = computed(() => [
   { label: t('settings.advancedSettings.displayPage.colorRangeLimited', 'Limited range'), value: 'limited' },
   { label: t('settings.advancedSettings.displayPage.colorRangeFull', 'Full range'), value: 'full' },
 ])
-const showColorRange = computed(() =>
-  schema.value?.capabilities?.video_color_range === true && !!video.value && video.value.codec !== 'mjpeg')
+const colorRangeUnavailable = computed(() => {
+  if (schema.value && schema.value.capabilities?.video_color_range !== true) {
+    return t('settings.advancedSettings.displayPage.colorRangeBackendUnsupported', 'The capture backend does not support changing the color range.')
+  }
+  if (video.value?.codec === 'mjpeg') {
+    return t('settings.advancedSettings.displayPage.colorRangeMjpegUnsupported', 'MJPEG does not support changing the color range.')
+  }
+  return ''
+})
+const colorRangeDisabled = computed(() => videoDisabled.value || !video.value ||
+  schema.value?.capabilities?.video_color_range !== true || !!colorRangeUnavailable.value ||
+  !!schema.value?.read_only?.includes('video.color_range'))
 
 const selectProps = computed(() => ({
   class: 'display-status-select',
@@ -476,7 +486,7 @@ function updateQpPreset(value: string | number | null) {
 }
 
 function updateColorRange(value: string | number | null) {
-  if (!video.value || (value !== 'auto' && value !== 'limited' && value !== 'full')) return
+  if (colorRangeDisabled.value || !video.value || (value !== 'auto' && value !== 'limited' && value !== 'full')) return
   if (value === (video.value.color_range ?? 'auto')) return
   video.value.color_range = value
   // Reconnect so the player picks up the new range from a fresh decoder.
@@ -664,17 +674,21 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             @update:value="updateFrameDetect"
           />
         </div>
-        <div v-if="showColorRange">
+        <div>
           <span class="display-setting-label">
             {{ colorRangeLabel }}
-            <DisplaySettingHelp :active="popoverOpen" :label="colorRangeLabel" :text="t('settings.advancedSettings.displayPage.colorRangeHint')" />
+            <DisplaySettingHelp
+              :active="popoverOpen"
+              :label="colorRangeLabel"
+              :text="colorRangeUnavailable || t('settings.advancedSettings.displayPage.colorRangeHint')"
+            />
           </span>
           <n-select
             v-bind="selectProps"
             :aria-label="colorRangeLabel"
             :value="video?.color_range ?? 'auto'"
             :options="colorRangeOptions"
-            :disabled="videoDisabled"
+            :disabled="colorRangeDisabled"
             @update:value="updateColorRange"
             @update:show="menuOpen = $event"
           />

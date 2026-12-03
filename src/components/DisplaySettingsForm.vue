@@ -26,7 +26,7 @@ const props = defineProps<{
   readOnly?: string[]
   videoCodecs?: string[]
   videoBitrateRange?: { minimum: number; maximum: number; step: number; default: number }
-  colorRange?: boolean
+  supportsColorRange?: boolean
 }>()
 
 const video = defineModel<OneKVMConfig['video']>({ required: true })
@@ -52,13 +52,26 @@ function updateCodec(value: string | number | null) {
   if (props.disabled || !option || option.disabled) return
   video.value.codec = option.value
 }
+const colorRangeLabel = computed(() => t('settings.advancedSettings.displayPage.colorRange', 'Color range'))
 const colorRangeOptions = computed(() => [
   { label: t('screen.auto', 'Automatic'), value: 'auto' },
   { label: t('settings.advancedSettings.displayPage.colorRangeLimited', 'Limited range'), value: 'limited' },
   { label: t('settings.advancedSettings.displayPage.colorRangeFull', 'Full range'), value: 'full' },
 ])
+const colorRangeUnavailable = computed(() => {
+  if (props.supportsColorRange === false) {
+    return t('settings.advancedSettings.displayPage.colorRangeBackendUnsupported', 'The capture backend does not support changing the color range.')
+  }
+  if (video.value.codec === 'mjpeg') {
+    return t('settings.advancedSettings.displayPage.colorRangeMjpegUnsupported', 'MJPEG does not support changing the color range.')
+  }
+  return ''
+})
+const colorRangeDisabled = computed(() => props.disabled || fieldReadOnly('video.color_range') ||
+  props.supportsColorRange !== true || !!colorRangeUnavailable.value)
 
 function updateColorRange(value: string | number | null) {
+  if (colorRangeDisabled.value) return
   if (value === 'auto' || value === 'limited' || value === 'full') video.value.color_range = value
 }
 const fpsOptions = computed(() => [
@@ -256,15 +269,21 @@ function setBitrateBudget(value: number) {
             <span>{{ t('screen.frameDetectTip', 'Pause transmission while the image is still and resume when it changes.') }}</span>
           </div>
         </n-form-item>
-        <n-form-item v-if="colorRange && video.codec !== 'mjpeg'" :label="t('settings.advancedSettings.displayPage.colorRange', 'Color range')">
+        <n-form-item>
+          <template #label>
+            <span class="display-setting-label">{{ colorRangeLabel }}
+              <DisplaySettingHelp v-if="colorRangeUnavailable" :label="colorRangeLabel" :text="colorRangeUnavailable" :active="true" />
+            </span>
+          </template>
           <div class="display-setting-stack">
             <n-select
+              :aria-label="colorRangeLabel"
               :value="video.color_range ?? 'auto'"
               :options="colorRangeOptions"
-              :disabled="disabled || fieldReadOnly('video.color_range')"
+              :disabled="colorRangeDisabled"
               @update:value="updateColorRange"
             />
-            <span class="display-setting-field-hint">{{ t('settings.advancedSettings.displayPage.colorRangeHint', 'Automatic matches the capture hardware. Choose Full range if the picture looks washed out, or Limited range if colors look too strong and dark or bright detail is lost. Applies to all viewers and recordings; the picture pauses briefly after a change.') }}</span>
+            <span v-if="supportsColorRange && !colorRangeUnavailable" class="display-setting-field-hint">{{ t('settings.advancedSettings.displayPage.colorRangeHint', 'Automatic matches the capture hardware. Choose Full range if the picture looks washed out, or Limited range if colors look too strong and dark or bright detail is lost. Applies to all viewers and recordings; the picture pauses briefly after a change.') }}</span>
           </div>
         </n-form-item>
       </div>

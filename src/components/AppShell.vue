@@ -167,9 +167,7 @@ const mouseMode = computed({
 })
 const ipadPageSwipe = ref(localStorage.getItem(IPAD_PAGE_SWIPE_KEY) === 'true')
 const performanceOpen = computed({
-  get: () => performancePreference.value === null
-    ? mouseMode.value !== 'touchscreen'
-    : performancePreference.value !== 'false',
+  get: () => performancePreference.value === 'true',
   set: (open: boolean) => {
     performancePreference.value = String(open)
     localStorage.setItem(PERFORMANCE_OVERLAY_KEY, String(open))

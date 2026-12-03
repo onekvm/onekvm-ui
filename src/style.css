@@ -4640,6 +4640,21 @@ html[data-onekvm-jelly] .host-window-frame {
 .system-slot-list > li + li { border-top: 1px solid var(--border); }
 .system-spec-list dt { color: var(--muted-foreground); font-size: 12px; }
 .system-spec-list dd { min-width: 0; margin: 0; color: var(--foreground); font-size: 13px; overflow-wrap: anywhere; }
+.system-spec-edition { position: relative; }
+.system-spec-edition dd { padding-inline-end: 44px; }
+.system-spec-edition::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 14px;
+  width: 34px;
+  height: 34px;
+  translate: 0 -50%;
+  background-color: var(--muted-foreground);
+  mask: url('/brand/rust-logo.png') center / contain no-repeat;
+  opacity: .24;
+  pointer-events: none;
+  content: '';
+}
 .system-status-list { list-style: none; }
 .system-status-list > li {
   display: grid;

@@ -2460,7 +2460,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                       </n-button>
                     </div>
                     <dl class="system-spec-list">
-                      <div>
+                      <div class="system-spec-edition">
                         <dt>{{ t('settings.advancedSettings.systemPage.edition', 'Edition') }}</dt>
                         <dd>OneKVM OS</dd>
                       </div>

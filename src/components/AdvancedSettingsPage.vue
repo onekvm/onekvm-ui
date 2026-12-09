@@ -287,6 +287,8 @@ const systemDetailsError = ref('')
 const systemTime = ref<SystemTimeStatus | null>(null)
 const onlineUpdate = ref<SystemOnlineUpdate | null>(null)
 const updateMethod = shallowRef<UpdateMethod>('github')
+// A prepared update has already chosen its source; show only its check.
+const updatePreflightShown = shallowRef(false)
 const allowUntrustedFirmware = shallowRef(false)
 const onlineUpdateError = ref('')
 const onlineUpdateLoading = ref(false)
@@ -2674,7 +2676,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   <n-button text @click="updateMonitor.refresh()">{{ t('common.retry', 'Retry') }}</n-button>
                 </n-alert>
                 <template v-if="systemUpdate && systemUpdate.supported !== false">
-                  <section class="system-settings-group">
+                  <section v-if="!updatePreflightShown" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.systemUpdate', 'System update') }}</h2>
                     <div class="system-update-panel">
                       <SystemUpdateSourceSelector
@@ -2771,7 +2773,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                     </div>
                   </section>
 
-                  <SystemUpdatePreflight :progress="onlineUpdateProgress" :disabled="updateInstalling || systemUpdate.operation !== 'idle'" @install="installPreparedUpdate" @cancel="cancelPreparedUpdate" />
+                  <SystemUpdatePreflight v-model:shown="updatePreflightShown" :progress="onlineUpdateProgress" :disabled="updateInstalling || systemUpdate.operation !== 'idle'" @install="installPreparedUpdate" @cancel="cancelPreparedUpdate" />
 
                   <section v-if="updateStarted || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>

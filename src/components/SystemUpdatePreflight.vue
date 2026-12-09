@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SystemUpdateError from './SystemUpdateError.vue'
-import { computed, toRef, useTemplateRef } from 'vue'
+import { computed, toRef, useTemplateRef, watchEffect } from 'vue'
 import { NAlert, NButton } from 'naive-ui'
 import { Upload } from '@/icons'
 import type { SystemOnlineUpdateProgress } from '@/api/client'
@@ -9,7 +9,9 @@ import { t } from '@/i18n/runtime'
 
 const props = defineProps<{ progress: SystemOnlineUpdateProgress | null; disabled: boolean }>()
 const emit = defineEmits<{ install: []; cancel: [] }>()
+const shown = defineModel<boolean>('shown', { default: false })
 const { plan, busy, error, visible, upload, commit, cancel } = useSystemUpdatePreflight(toRef(props, 'progress'))
+watchEffect(() => { shown.value = Boolean(visible.value && plan.value) })
 const picker = useTemplateRef<HTMLInputElement>('picker')
 const locked = computed(() => props.disabled || busy.value)
 const metadataMissing = computed(() => plan.value?.missing?.some(item => item.reason === 'kernel_metadata_missing' || item.package === 'target-kernel-metadata'))

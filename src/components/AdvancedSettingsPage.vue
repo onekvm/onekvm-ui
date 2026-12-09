@@ -577,16 +577,26 @@ const {
   status: systemUpdate, progress: onlineUpdateProgress, busy: updateInstalling,
   started: updateStarted, unavailable: systemUpdateUnavailable, error: updateStatusError,
 } = updateMonitor
+/** The slot an update wrote during this boot, until it starts. */
+const installedSlot = computed(() => {
+  const progress = onlineUpdateProgress.value
+  if (progress?.phase !== 'complete') return ''
+  const name = progress.slot || systemUpdate.value?.primary_slot
+  const slot = systemUpdate.value?.slots.find((item) => item.name === name)
+  return slot && slot.state !== 'booted' ? slot.name : ''
+})
 /** The installed update starts only after a restart into its slot. */
 const updateRestartPending = computed(() => {
   const update = systemUpdate.value
-  if (!update || update.operation !== 'idle') return false
-  const booted = update.slots.find((slot) => slot.class === 'rootfs' && slot.state === 'booted')
-  const primary = update.slots.find((slot) => slot.name === update.primary_slot)
-  if (!booted || !primary || primary.name === booted.name) return false
-  // Core forgets a finished transfer when it restarts. A newly written slot
-  // stays marked bad until it starts once, so it still shows as installed.
-  return onlineUpdateProgress.value?.phase === 'complete' || primary.boot_status === 'bad'
+  return !!update && update.operation === 'idle' && !!installedSlot.value && update.primary_slot === installedSlot.value
+})
+// An installed update matters only while its slot is the next boot, and a
+// pre-update check only while the server still has one.
+const showUpdateStatus = computed(() => {
+  if (updateRestartPending.value || (systemUpdate.value?.operation ?? 'idle') !== 'idle') return true
+  const phase = onlineUpdateProgress.value?.phase
+  if (phase === 'awaiting_packages' && !updateInstalling.value) return updatePreflightState.value !== 'hidden'
+  return updateStarted.value && phase !== 'complete'
 })
 // Once an update starts, its source is fixed: show only its progress, check or restart prompt.
 const showUpdateSources = computed(() => !updateInstalling.value
@@ -814,7 +824,7 @@ function updateOperationLabel(operation: string) {
     if (onlineUpdateProgress.value?.phase === 'checking') return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
     if (onlineUpdateProgress.value?.phase === 'awaiting_packages') {
       if (updateInstalling.value) return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
-      if (updatePreflightState.value === 'ready') return t('settings.advancedSettings.systemPage.updateAwaitingConfirmation', 'Waiting to continue the update')
+      if (updatePreflightState.value === 'ready' || updatePreflightState.value === 'unavailable') return t('settings.advancedSettings.systemPage.updateAwaitingConfirmation', 'Waiting to continue the update')
       if (updatePreflightState.value === 'blocked') return t('settings.advancedSettings.systemPage.updateBlocked', 'This update cannot continue')
       if (updatePreflightState.value === 'missing') return t('settings.advancedSettings.systemPage.updateAwaitingPackages', 'Upload the missing packages to continue')
       return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
@@ -889,7 +899,9 @@ async function syncBrowserTime() {
 }
 
 function confirmSlotSwitch(slot: SystemUpdateSlot) {
-  const bad = slot.boot_status === 'bad'
+  const marked = slot.boot_status === 'bad'
+  // The slot an update just wrote stays marked bad only until it starts.
+  const bad = marked && slot.name !== installedSlot.value
   dialog.warning({
     title: t('settings.advancedSettings.systemPage.switchSlot', 'Switch boot slot'),
     content: bad
@@ -901,7 +913,7 @@ function confirmSlotSwitch(slot: SystemUpdateSlot) {
     onPositiveClick: async () => {
       slotSwitching.value = slot.name
       try {
-        systemUpdate.value = await api.setSystemUpdateSlot(slot.name, bad)
+        systemUpdate.value = await api.setSystemUpdateSlot(slot.name, marked)
         message.success(t('settings.advancedSettings.systemPage.slotSwitched', 'Next boot slot updated'))
       } catch (reason) {
         message.error(reason instanceof Error ? reason.message : String(reason))
@@ -2679,6 +2691,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   :current-build-id="status?.system?.build_id"
                   :update="systemUpdate?.supported === false ? null : systemUpdate"
                   :switching-slot="slotSwitching"
+                  :installed-slot="installedSlot"
                   @select-slot="confirmSlotSwitch"
                 />
                 <n-alert v-if="systemUpdate?.supported === false" type="info" :bordered="false">
@@ -2689,7 +2702,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   <n-button text @click="updateMonitor.refresh()">{{ t('common.retry', 'Retry') }}</n-button>
                 </n-alert>
                 <template v-if="systemUpdate && systemUpdate.supported !== false">
-                  <section v-if="updateStarted || updateRestartPending || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
+                  <section v-if="showUpdateStatus" ref="updateStatusSection" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>
                     <p v-if="updateInstalling">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
                     <div class="system-update-panel">

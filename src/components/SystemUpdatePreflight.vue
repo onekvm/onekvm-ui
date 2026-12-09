@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SystemUpdateError from './SystemUpdateError.vue'
-import { computed, toRef, useTemplateRef, watchEffect } from 'vue'
+import { computed, shallowRef, toRef, useTemplateRef, watchEffect } from 'vue'
 import { NAlert, NButton } from 'naive-ui'
 import { Upload } from '@/icons'
 import type { SystemOnlineUpdateProgress } from '@/api/client'
@@ -10,19 +10,28 @@ import { t } from '@/i18n/runtime'
 const props = defineProps<{ progress: SystemOnlineUpdateProgress | null; disabled: boolean }>()
 const emit = defineEmits<{ install: []; cancel: [] }>()
 const state = defineModel<SystemUpdatePreflightState>('state', { default: 'hidden' })
-const { plan, busy, error, visible, upload, commit, cancel } = useSystemUpdatePreflight(toRef(props, 'progress'))
+const { plan, busy, error, loading, visible, refresh, upload, commit, cancel } = useSystemUpdatePreflight(toRef(props, 'progress'))
+const retrying = shallowRef(false)
 const picker = useTemplateRef<HTMLInputElement>('picker')
 const locked = computed(() => props.disabled || busy.value)
 const metadataMissing = computed(() => plan.value?.missing?.some(item => item.reason === 'kernel_metadata_missing' || item.package === 'target-kernel-metadata'))
 const missingPackages = computed(() => plan.value?.missing?.filter(item => item.reason !== 'kernel_metadata_missing' && item.package !== 'target-kernel-metadata') || [])
 watchEffect(() => {
   if (visible.value && plan.value) state.value = metadataMissing.value ? 'blocked' : plan.value.ready ? 'ready' : 'missing'
-  // The server has prepared a check that this page has not loaded yet.
-  else if (props.progress?.phase === 'awaiting_packages' && plan.value?.phase !== 'failed') state.value = 'loading'
-  else state.value = 'hidden'
+  else if (props.progress?.phase !== 'awaiting_packages' || plan.value?.phase === 'failed') state.value = 'hidden'
+  // The server has prepared a check that this page could not load, or has not loaded yet.
+  else if (!plan.value) state.value = error.value ? 'unavailable' : 'loading'
+  // A plan loaded before the check was prepared is out of date.
+  else if (loading.value) state.value = 'loading'
+  // A plan that was continued is about to install; one that no longer exists has nothing to show.
+  else state.value = plan.value.phase === 'armed' || plan.value.phase === 'installing' ? 'loading' : 'hidden'
 })
 const key = 'settings.advancedSettings.systemPage.pluginUpdate.'
 
+async function retry() {
+  retrying.value = true
+  try { await refresh() } finally { retrying.value = false }
+}
 async function selectFiles(event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files || [])
@@ -39,6 +48,15 @@ async function discard() {
 
 <template>
   <n-alert v-if="plan?.phase === 'failed' && plan.error" type="error" :bordered="false" role="alert"><SystemUpdateError :error="plan.error" /></n-alert>
+  <section v-if="state === 'unavailable'" class="system-settings-group" role="alert">
+    <h2>{{ t(key + 'title', 'Pre-update check') }}</h2>
+    <div class="plugin-update-panel">
+      <n-alert type="error" :bordered="false" :title="t(key + 'loadFailed', 'Couldn\'t load the pre-update check.')"><SystemUpdateError :error="error" /></n-alert>
+      <footer class="advanced-settings-actions">
+        <n-button type="primary" :loading="retrying" @click="retry">{{ t('common.retry', 'Retry') }}</n-button>
+      </footer>
+    </div>
+  </section>
   <section v-if="visible && plan" class="system-settings-group" aria-live="polite">
     <h2>{{ t(key + 'title', 'Pre-update check') }}</h2>
     <div class="plugin-update-panel">

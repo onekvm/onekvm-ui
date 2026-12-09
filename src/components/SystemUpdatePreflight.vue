@@ -19,10 +19,11 @@ const missingPackages = computed(() => plan.value?.missing?.filter(item => item.
 watchEffect(() => {
   if (visible.value && plan.value) state.value = metadataMissing.value ? 'blocked' : plan.value.ready ? 'ready' : 'missing'
   else if (props.progress?.phase !== 'awaiting_packages' || plan.value?.phase === 'failed') state.value = 'hidden'
-  // The server has prepared a check that this page could not load, or has not loaded yet.
-  else if (!plan.value) state.value = error.value ? 'unavailable' : 'loading'
-  // A plan loaded before the check was prepared is out of date.
-  else if (loading.value) state.value = 'loading'
+  // The server has prepared a check that this page could not load. Any plan
+  // still held predates the check; keep the error up while Retry runs.
+  else if (error.value && (!loading.value || retrying.value)) state.value = 'unavailable'
+  // ...or has not loaded yet, or the loaded plan predates it.
+  else if (!plan.value || loading.value) state.value = 'loading'
   // A plan that was continued is about to install; one that no longer exists has nothing to show.
   else state.value = plan.value.phase === 'armed' || plan.value.phase === 'installing' ? 'loading' : 'hidden'
 })

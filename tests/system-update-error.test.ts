@@ -12,4 +12,8 @@ assert.equal(systemUpdateErrorText('unrelated error', en), 'unrelated error')
 assert.match(systemUpdateErrorText('[update_unsupported] This device does not support system updates.', en), /flash new firmware/)
 assert.equal(systemUpdateErrorText('[update_unsupported] x', (key) => key), 'settings.advancedSettings.systemPage.updateErrors.unsupported')
 assert.equal(systemUpdateErrorText(raw, (key) => key), 'settings.advancedSettings.systemPage.updateErrors.payloadCorrupted')
+const limited = '[update_rate_limited] GitHub API rate limit reached (HTTP 403); try again after 2026-12-09T13:14:51Z'
+assert.match(systemUpdateErrorText(limited, en), /^GitHub request limit reached\. Try again after \d{2}:\d{2}\.$/)
+assert.equal(systemUpdateErrorText(limited, (key) => key), 'settings.advancedSettings.systemPage.updateErrors.rateLimited')
+assert.equal(systemUpdateErrorText('[update_rate_limited] GitHub API rate limit reached (HTTP 429); try again later', en), 'GitHub request limit reached. Try again later.')
 console.log('system update errors passed')

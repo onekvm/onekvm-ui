@@ -59,13 +59,15 @@ async function discard() {
           <li v-for="item in plan.packages" :key="item.name"><code>{{ item.name }}</code><span>{{ item.version }}</span></li>
         </ul>
       </template>
-      <p v-if="!metadataMissing">{{ t(key + 'uploadHint', 'Upload plugin or kernel module packages (.ipk or .ipks), up to 32 MiB per file.') }}</p>
-      <input ref="picker" class="system-update-input" type="file" accept=".ipk,.ipks" multiple :disabled="locked" :aria-label="t(key + 'upload', 'Upload packages')" @change="selectFiles" />
-      <div class="plugin-update-actions">
-        <n-button v-if="!metadataMissing" secondary :disabled="locked" :loading="busy" @click="picker?.click()"><template #icon><Upload /></template>{{ t(key + 'upload', 'Upload packages') }}</n-button>
-        <n-button type="primary" :disabled="locked || !plan.ready" @click="install">{{ t(key + 'continue', 'Continue update') }}</n-button>
-        <n-button quaternary :disabled="locked" @click="discard">{{ t(key + 'cancel', 'Cancel this update') }}</n-button>
+      <div v-if="!metadataMissing" class="plugin-update-upload">
+        <p>{{ t(key + 'uploadHint', 'Upload plugin or kernel module packages (.ipk or .ipks), up to 32 MiB per file.') }}</p>
+        <n-button secondary :disabled="locked" :loading="busy" @click="picker?.click()"><template #icon><Upload /></template>{{ t(key + 'upload', 'Upload packages') }}</n-button>
       </div>
+      <input ref="picker" class="system-update-input" type="file" accept=".ipk,.ipks" multiple :disabled="locked" :aria-label="t(key + 'upload', 'Upload packages')" @change="selectFiles" />
+      <footer class="advanced-settings-actions">
+        <n-button :disabled="locked" @click="discard">{{ t(key + 'cancel', 'Cancel this update') }}</n-button>
+        <n-button type="primary" :disabled="locked || !plan.ready" @click="install">{{ t(key + 'continue', 'Continue update') }}</n-button>
+      </footer>
     </div>
   </section>
 </template>
@@ -81,6 +83,11 @@ async function discard() {
 .plugin-update-panel code { overflow-wrap: anywhere; font-size: 12px; }
 .plugin-update-packages { display: grid; gap: 9px; list-style: none; padding: 0; margin: 0; }
 .plugin-update-packages li { display: flex; justify-content: space-between; gap: 12px; }
-.plugin-update-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 600px) { .plugin-update-kernels { grid-template-columns: 1fr; } .plugin-update-packages li { flex-direction: column; gap: 3px; } }
+.plugin-update-upload { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plugin-update-upload .n-button { flex: none; }
+@media (max-width: 600px) {
+  .plugin-update-kernels { grid-template-columns: 1fr; }
+  .plugin-update-packages li { flex-direction: column; gap: 3px; }
+  .plugin-update-upload { flex-direction: column; align-items: stretch; }
+}
 </style>

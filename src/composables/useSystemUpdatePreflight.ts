@@ -2,8 +2,8 @@ import { computed, shallowRef, watch, type Ref } from 'vue'
 import { api, type SystemOnlineUpdateProgress, type SystemUpdatePreflight } from '@/api/client'
 import { t } from '@/i18n/runtime'
 
-/** What the pre-update check shows: nothing, missing packages, ready, or a plan that cannot continue. */
-export type SystemUpdatePreflightState = 'hidden' | 'missing' | 'ready' | 'blocked'
+/** What the pre-update check shows: nothing, a check still loading, missing packages, ready, or a plan that cannot continue. */
+export type SystemUpdatePreflightState = 'hidden' | 'loading' | 'missing' | 'ready' | 'blocked'
 
 /** Own the pending update and package transfer; the panel only renders it. */
 export function useSystemUpdatePreflight(progress: Readonly<Ref<SystemOnlineUpdateProgress | null>>) {

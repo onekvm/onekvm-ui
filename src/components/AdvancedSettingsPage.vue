@@ -580,12 +580,19 @@ const {
 /** The installed update starts only after a restart into its slot. */
 const updateRestartPending = computed(() => {
   const update = systemUpdate.value
-  if (!update || update.operation !== 'idle' || onlineUpdateProgress.value?.phase !== 'complete') return false
+  if (!update || update.operation !== 'idle') return false
   const booted = update.slots.find((slot) => slot.class === 'rootfs' && slot.state === 'booted')
-  return Boolean(booted && update.primary_slot && update.primary_slot !== booted.name)
+  const primary = update.slots.find((slot) => slot.name === update.primary_slot)
+  if (!booted || !primary || primary.name === booted.name) return false
+  // Core forgets a finished transfer when it restarts. A newly written slot
+  // stays marked bad until it starts once, so it still shows as installed.
+  return onlineUpdateProgress.value?.phase === 'complete' || primary.boot_status === 'bad'
 })
-// A prepared or installed update has already chosen its source.
-const showUpdateSources = computed(() => updatePreflightState.value === 'hidden' && !updateRestartPending.value)
+// Once an update starts, its source is fixed: show only its progress, check or restart prompt.
+const showUpdateSources = computed(() => !updateInstalling.value
+  && (systemUpdate.value?.operation ?? 'idle') === 'idle'
+  && updatePreflightState.value === 'hidden'
+  && !updateRestartPending.value)
 
 const activeExtensionParent = computed(() => {
   const sidebarParent = sections.value.find((item) => item.key === paneSection.value)?.parent
@@ -803,12 +810,14 @@ function updateOperationLabel(operation: string) {
   if (operation === 'idle') {
     if (bundleUpload.uploading.value || onlineUpdateProgress.value?.phase === 'uploading') return t('settings.advancedSettings.systemPage.updateUploading', 'Uploading update bundle…')
     if (onlineUpdateProgress.value?.phase === 'error') return t('settings.advancedSettings.systemPage.updateFailed', 'System update failed')
-    if (onlineUpdateProgress.value?.phase === 'complete') return t('settings.advancedSettings.systemPage.updateComplete', 'System update installed')
+    if (onlineUpdateProgress.value?.phase === 'complete' || updateRestartPending.value) return t('settings.advancedSettings.systemPage.updateComplete', 'System update installed')
     if (onlineUpdateProgress.value?.phase === 'checking') return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
     if (onlineUpdateProgress.value?.phase === 'awaiting_packages') {
+      if (updateInstalling.value) return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
       if (updatePreflightState.value === 'ready') return t('settings.advancedSettings.systemPage.updateAwaitingConfirmation', 'Waiting to continue the update')
       if (updatePreflightState.value === 'blocked') return t('settings.advancedSettings.systemPage.updateBlocked', 'This update cannot continue')
-      return t('settings.advancedSettings.systemPage.updateAwaitingPackages', 'Upload the missing packages to continue')
+      if (updatePreflightState.value === 'missing') return t('settings.advancedSettings.systemPage.updateAwaitingPackages', 'Upload the missing packages to continue')
+      return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
     }
     if (onlineUpdateProgress.value?.phase === 'downloading') return t('settings.advancedSettings.systemPage.updateDownloading', '正在下载升级包')
     if (onlineUpdateProgress.value?.phase === 'installing' || updateInstalling.value) return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
@@ -2777,7 +2786,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                     </div>
                   </section>
 
-                  <section v-if="updateStarted || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
+                  <section v-if="updateStarted || updateRestartPending || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>
                     <p v-if="updateInstalling">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
                     <div class="system-update-panel">

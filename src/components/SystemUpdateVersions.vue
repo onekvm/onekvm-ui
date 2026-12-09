@@ -11,6 +11,12 @@ const props = defineProps<{
 const emit = defineEmits<{ 'select-slot': [slot: SystemUpdateSlot] }>()
 const key = 'settings.advancedSettings.systemPage.'
 
+/** RAUC marks a slot bad while writing it; as the next boot it stays so until it starts once. */
+function slotHealth(slot: SystemUpdateSlot) {
+  if (slot.boot_status !== 'bad') return 'good'
+  return slot.name === props.update?.primary_slot && slot.state !== 'booted' ? 'pending' : 'bad'
+}
+
 function slotVersion(slot: SystemUpdateSlot) {
   if (slot.class === 'rootfs' && slot.state === 'booted' && props.currentBuildId) return props.currentBuildId
   return slot.version || t(key + 'versionNotRecorded', 'Not recorded')
@@ -44,8 +50,10 @@ function slotVersion(slot: SystemUpdateSlot) {
         <div class="system-slot-badges">
           <span v-if="slot.state === 'booted'" class="system-slot-badge active">{{ t(key + 'booted', 'Booted') }}</span>
           <span v-if="slot.name === update.primary_slot" class="system-slot-badge primary">{{ t(key + 'nextBoot', 'Next boot') }}</span>
-          <span class="system-slot-badge" :class="{ bad: slot.boot_status === 'bad' }">
-            {{ slot.boot_status === 'bad' ? t(key + 'bad', 'Bad') : t(key + 'good', 'Good') }}
+          <span class="system-slot-badge" :class="{ bad: slotHealth(slot) === 'bad' }">
+            <template v-if="slotHealth(slot) === 'pending'">{{ t(key + 'pendingBoot', 'Unverified') }}</template>
+            <template v-else-if="slotHealth(slot) === 'bad'">{{ t(key + 'bad', 'Bad') }}</template>
+            <template v-else>{{ t(key + 'good', 'Good') }}</template>
           </span>
         </div>
         <n-button secondary :disabled="slot.name === update.primary_slot || update.operation !== 'idle'"

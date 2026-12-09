@@ -1513,6 +1513,7 @@ const zh_tw = {
           nextBoot: '下次啟動',
           good: '正常',
           bad: '異常',
+          pendingBoot: '待驗證',
           switchSlot: '切換啟動分割區',
           switchSlotConfirm: '下次啟動時使用這個分割區？',
           switchBadSlotConfirm: '這個分割區已標記為異常，仍要在下次啟動時使用嗎？',

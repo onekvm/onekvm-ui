@@ -1514,6 +1514,7 @@ const en = {
           nextBoot: 'Next boot',
           good: 'Good',
           bad: 'Bad',
+          pendingBoot: 'Unverified',
           switchSlot: 'Switch boot slot',
           switchSlotConfirm: 'Use this slot on the next boot?',
           switchBadSlotConfirm: 'This slot is marked bad. Use it for the next boot anyway?',

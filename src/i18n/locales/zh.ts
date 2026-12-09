@@ -1513,6 +1513,7 @@ const zh = {
           nextBoot: '下次启动',
           good: '正常',
           bad: '异常',
+          pendingBoot: '待验证',
           switchSlot: '切换启动分区',
           switchSlotConfirm: '下次启动时使用这个分区？',
           switchBadSlotConfirm: '这个分区已标记为异常，仍要在下次启动时使用吗？',

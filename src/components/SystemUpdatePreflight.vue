@@ -16,9 +16,10 @@ const locked = computed(() => props.disabled || busy.value)
 const metadataMissing = computed(() => plan.value?.missing?.some(item => item.reason === 'kernel_metadata_missing' || item.package === 'target-kernel-metadata'))
 const missingPackages = computed(() => plan.value?.missing?.filter(item => item.reason !== 'kernel_metadata_missing' && item.package !== 'target-kernel-metadata') || [])
 watchEffect(() => {
-  if (!visible.value || !plan.value) state.value = 'hidden'
-  else if (metadataMissing.value) state.value = 'blocked'
-  else state.value = plan.value.ready ? 'ready' : 'missing'
+  if (visible.value && plan.value) state.value = metadataMissing.value ? 'blocked' : plan.value.ready ? 'ready' : 'missing'
+  // The server has prepared a check that this page has not loaded yet.
+  else if (props.progress?.phase === 'awaiting_packages' && plan.value?.phase !== 'failed') state.value = 'loading'
+  else state.value = 'hidden'
 })
 const key = 'settings.advancedSettings.systemPage.pluginUpdate.'
 

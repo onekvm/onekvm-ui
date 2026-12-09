@@ -1541,6 +1541,7 @@ const en = {
             continue: "Continue update",
             cancel: "Cancel this update",
             invalidFile: "Select a valid .ipk or .ipks file, up to 32 MiB per file",
+            loadFailed: "Couldn't load the pre-update check.",
           },
           systemUpdate: 'System update',
           updateMethod: 'Update method',

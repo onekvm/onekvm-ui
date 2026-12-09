@@ -946,6 +946,8 @@ export interface SystemOnlineUpdateProgress {
   bytes: number
   total_bytes: number
   error: string
+  /** The slot a completed installation wrote. */
+  slot?: string
 }
 
 export interface SystemUpdatePreflight {

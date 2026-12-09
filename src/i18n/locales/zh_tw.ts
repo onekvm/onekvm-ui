@@ -1540,6 +1540,7 @@ const zh_tw = {
             continue: "繼續升級",
             cancel: "取消本次升級",
             invalidFile: "請選擇有效的 .ipk 或 .ipks 檔案，單一檔案不超過 32 MiB",
+            loadFailed: "無法讀取升級前檢查結果。",
           },
           systemUpdate: '系統升級',
           updateMethod: '升級方式',

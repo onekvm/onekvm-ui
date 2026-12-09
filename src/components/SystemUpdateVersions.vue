@@ -7,14 +7,16 @@ const props = defineProps<{
   currentBuildId?: string
   update: SystemUpdateStatus | null
   switchingSlot: string
+  /** The slot an update wrote during this boot, until it starts. */
+  installedSlot: string
 }>()
 const emit = defineEmits<{ 'select-slot': [slot: SystemUpdateSlot] }>()
 const key = 'settings.advancedSettings.systemPage.'
 
-/** RAUC marks a slot bad while writing it; as the next boot it stays so until it starts once. */
+/** RAUC marks the slot it writes bad until that slot starts once. */
 function slotHealth(slot: SystemUpdateSlot) {
-  if (slot.boot_status !== 'bad') return 'good'
-  return slot.name === props.update?.primary_slot && slot.state !== 'booted' ? 'pending' : 'bad'
+  if (slot.name === props.installedSlot) return 'pending'
+  return slot.boot_status === 'bad' ? 'bad' : 'good'
 }
 
 function slotVersion(slot: SystemUpdateSlot) {

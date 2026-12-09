@@ -288,7 +288,6 @@ const systemDetailsError = ref('')
 const systemTime = ref<SystemTimeStatus | null>(null)
 const onlineUpdate = ref<SystemOnlineUpdate | null>(null)
 const updateMethod = shallowRef<UpdateMethod>('github')
-// A prepared update has already chosen its source; show only its check.
 const updatePreflightState = shallowRef<SystemUpdatePreflightState>('hidden')
 const allowUntrustedFirmware = shallowRef(false)
 const onlineUpdateError = ref('')
@@ -585,6 +584,8 @@ const updateRestartPending = computed(() => {
   const booted = update.slots.find((slot) => slot.class === 'rootfs' && slot.state === 'booted')
   return Boolean(booted && update.primary_slot && update.primary_slot !== booted.name)
 })
+// A prepared or installed update has already chosen its source.
+const showUpdateSources = computed(() => updatePreflightState.value === 'hidden' && !updateRestartPending.value)
 
 const activeExtensionParent = computed(() => {
   const sidebarParent = sections.value.find((item) => item.key === paneSection.value)?.parent
@@ -2679,7 +2680,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   <n-button text @click="updateMonitor.refresh()">{{ t('common.retry', 'Retry') }}</n-button>
                 </n-alert>
                 <template v-if="systemUpdate && systemUpdate.supported !== false">
-                  <section v-if="updatePreflightState === 'hidden'" class="system-settings-group">
+                  <section v-if="showUpdateSources" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.systemUpdate', 'System update') }}</h2>
                     <div class="system-update-panel">
                       <SystemUpdateSourceSelector

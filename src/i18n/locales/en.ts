@@ -1521,6 +1521,8 @@ const en = {
           slotSwitched: 'Next boot slot updated',
           updateChecking: "Checking kernel versions and plugin dependencies…",
           updateAwaitingPackages: "Upload the missing packages to continue",
+          updateAwaitingConfirmation: "Waiting to continue the update",
+          updateBlocked: "This update cannot continue",
           allowUntrustedFirmware: "Allow untrusted firmware for this update",
           untrustedFirmwareHint: "Accept a signer outside the built-in trust store for this update only. Firmware format, signature integrity, data integrity and model checks still apply. Only install firmware from a source you trust.",
           untrustedFirmwareConfirm: "Install firmware from an untrusted signer to the inactive slot? Firmware format, signature integrity, data integrity and model checks will still be required.",

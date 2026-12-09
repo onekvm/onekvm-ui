@@ -4,18 +4,22 @@ import { computed, toRef, useTemplateRef, watchEffect } from 'vue'
 import { NAlert, NButton } from 'naive-ui'
 import { Upload } from '@/icons'
 import type { SystemOnlineUpdateProgress } from '@/api/client'
-import { useSystemUpdatePreflight } from '@/composables/useSystemUpdatePreflight'
+import { useSystemUpdatePreflight, type SystemUpdatePreflightState } from '@/composables/useSystemUpdatePreflight'
 import { t } from '@/i18n/runtime'
 
 const props = defineProps<{ progress: SystemOnlineUpdateProgress | null; disabled: boolean }>()
 const emit = defineEmits<{ install: []; cancel: [] }>()
-const shown = defineModel<boolean>('shown', { default: false })
+const state = defineModel<SystemUpdatePreflightState>('state', { default: 'hidden' })
 const { plan, busy, error, visible, upload, commit, cancel } = useSystemUpdatePreflight(toRef(props, 'progress'))
-watchEffect(() => { shown.value = Boolean(visible.value && plan.value) })
 const picker = useTemplateRef<HTMLInputElement>('picker')
 const locked = computed(() => props.disabled || busy.value)
 const metadataMissing = computed(() => plan.value?.missing?.some(item => item.reason === 'kernel_metadata_missing' || item.package === 'target-kernel-metadata'))
 const missingPackages = computed(() => plan.value?.missing?.filter(item => item.reason !== 'kernel_metadata_missing' && item.package !== 'target-kernel-metadata') || [])
+watchEffect(() => {
+  if (!visible.value || !plan.value) state.value = 'hidden'
+  else if (metadataMissing.value) state.value = 'blocked'
+  else state.value = plan.value.ready ? 'ready' : 'missing'
+})
 const key = 'settings.advancedSettings.systemPage.pluginUpdate.'
 
 async function selectFiles(event: Event) {

@@ -1520,6 +1520,8 @@ const zh_tw = {
           slotSwitched: '下次啟動分割區已更新',
           updateChecking: "正在檢查核心版本與外掛相依套件…",
           updateAwaitingPackages: "請補齊升級所需的軟體套件",
+          updateAwaitingConfirmation: "等待繼續升級",
+          updateBlocked: "無法繼續本次升級",
           allowUntrustedFirmware: "本次升級允許不可信韌體",
           untrustedFirmwareHint: "僅本次接受內置信任庫以外的簽章憑證。仍校驗 fwup 格式、簽章有效性、資料完整性及機型。請確認韌體來源可靠。",
           untrustedFirmwareConfirm: "將非內置信任憑證簽署的韌體安裝到非活動分區？仍須通過 fwup 格式、簽章有效性、資料完整性及機型校驗。",

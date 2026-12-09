@@ -2689,6 +2689,49 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   <n-button text @click="updateMonitor.refresh()">{{ t('common.retry', 'Retry') }}</n-button>
                 </n-alert>
                 <template v-if="systemUpdate && systemUpdate.supported !== false">
+                  <section v-if="updateStarted || updateRestartPending || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
+                    <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>
+                    <p v-if="updateInstalling">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
+                    <div class="system-update-panel">
+                      <div class="system-update-status">
+                        <Download :size="19" />
+                        <div>
+                          <strong>{{ updateOperationLabel(systemUpdate.operation) }}</strong>
+                          <span>{{ systemUpdate.operation !== 'idle' ? systemUpdate.progress.message || systemUpdate.compatible : systemUpdate.compatible }}</span>
+                        </div>
+                        <span v-if="systemUpdate.operation !== 'idle'">{{ systemUpdate.progress.percentage }}%</span>
+                      </div>
+                      <template v-if="updateTransfer">
+                        <n-progress
+                          type="line"
+                          :percentage="updateTransferPercent"
+                          :show-indicator="updateTransfer.total > 0"
+                          :processing="updateTransfer.total === 0"
+                        />
+                        <span class="system-update-transfer">
+                          {{ formatBytes(updateTransfer.bytes) }}<template v-if="updateTransfer.total"> / {{ formatBytes(updateTransfer.total) }}</template><template v-if="updateTransfer.speed > 0"> · {{ formatBytes(updateTransfer.speed) }}/s</template>
+                        </span>
+                      </template>
+                      <n-progress
+                        v-if="(systemUpdate.operation !== 'idle' || updateInstalling) && !updateTransfer"
+                        type="line"
+                        :percentage="systemUpdate.progress.percentage"
+                        :show-indicator="false"
+                        status="success"
+                      />
+                      <SystemUpdateError v-if="onlineUpdateProgress?.error || systemUpdate.last_error" class="system-update-error" :error="onlineUpdateProgress?.error || systemUpdate.last_error" />
+                      <n-alert v-if="updateRestartPending" type="success" :bordered="false" class="system-update-restart">
+                        <div class="system-update-restart-body">
+                          <span>{{ t('settings.advancedSettings.systemPage.updateRestart', 'Restart the device to use the new system.') }}</span>
+                          <n-button size="small" type="primary" :loading="rebooting" :disabled="systemAction !== null" @click="confirmSystemReboot">
+                            {{ t('settings.rebootDevice.action', 'Restart') }}
+                          </n-button>
+                        </div>
+                      </n-alert>
+
+                    </div>
+                  </section>
+
                   <section v-if="showUpdateSources" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.systemUpdate', 'System update') }}</h2>
                     <div class="system-update-panel">
@@ -2783,49 +2826,6 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                       </div>
                       </template>
                       </SystemUpdateSourceSelector>
-                    </div>
-                  </section>
-
-                  <section v-if="updateStarted || updateRestartPending || systemUpdate.operation !== 'idle'" ref="updateStatusSection" class="system-settings-group">
-                    <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>
-                    <p v-if="updateInstalling">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
-                    <div class="system-update-panel">
-                      <div class="system-update-status">
-                        <Download :size="19" />
-                        <div>
-                          <strong>{{ updateOperationLabel(systemUpdate.operation) }}</strong>
-                          <span>{{ systemUpdate.operation !== 'idle' ? systemUpdate.progress.message || systemUpdate.compatible : systemUpdate.compatible }}</span>
-                        </div>
-                        <span v-if="systemUpdate.operation !== 'idle'">{{ systemUpdate.progress.percentage }}%</span>
-                      </div>
-                      <template v-if="updateTransfer">
-                        <n-progress
-                          type="line"
-                          :percentage="updateTransferPercent"
-                          :show-indicator="updateTransfer.total > 0"
-                          :processing="updateTransfer.total === 0"
-                        />
-                        <span class="system-update-transfer">
-                          {{ formatBytes(updateTransfer.bytes) }}<template v-if="updateTransfer.total"> / {{ formatBytes(updateTransfer.total) }}</template><template v-if="updateTransfer.speed > 0"> · {{ formatBytes(updateTransfer.speed) }}/s</template>
-                        </span>
-                      </template>
-                      <n-progress
-                        v-if="(systemUpdate.operation !== 'idle' || updateInstalling) && !updateTransfer"
-                        type="line"
-                        :percentage="systemUpdate.progress.percentage"
-                        :show-indicator="false"
-                        status="success"
-                      />
-                      <SystemUpdateError v-if="onlineUpdateProgress?.error || systemUpdate.last_error" class="system-update-error" :error="onlineUpdateProgress?.error || systemUpdate.last_error" />
-                      <n-alert v-if="updateRestartPending" type="success" :bordered="false" class="system-update-restart">
-                        <div class="system-update-restart-body">
-                          <span>{{ t('settings.advancedSettings.systemPage.updateRestart', 'Restart the device to use the new system.') }}</span>
-                          <n-button size="small" type="primary" :loading="rebooting" :disabled="systemAction !== null" @click="confirmSystemReboot">
-                            {{ t('settings.rebootDevice.action', 'Restart') }}
-                          </n-button>
-                        </div>
-                      </n-alert>
-
                     </div>
                   </section>
 

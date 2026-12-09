@@ -1188,10 +1188,8 @@ function ensureSectionData(value: Section) {
   }
   if (sectionNeedsExtensions(value) && !extensionsLoaded.value) void loadExtensions()
   if (value === 'time') void loadSystemDetails()
-  if (value === 'update') {
-    void updateMonitor.refresh()
-    void loadOnlineUpdate()
-  }
+  // Online releases are checked only when the user asks.
+  if (value === 'update') void updateMonitor.refresh()
 }
 
 function onExtensionsChanged() {

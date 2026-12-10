@@ -942,7 +942,7 @@ export interface SystemOnlineUpdate {
 }
 
 export interface SystemOnlineUpdateProgress {
-  phase: 'idle' | 'uploading' | 'downloading' | 'checking' | 'awaiting_packages' | 'installing' | 'complete' | 'error'
+  phase: 'idle' | 'uploading' | 'downloading' | 'checking' | 'awaiting_packages' | 'arming' | 'installing' | 'complete' | 'error'
   bytes: number
   total_bytes: number
   error: string

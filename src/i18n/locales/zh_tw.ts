@@ -1524,6 +1524,7 @@ const zh_tw = {
           useNextBoot: '設為下次啟動',
           slotSwitched: '下次啟動分割區已更新',
           updateChecking: "正在檢查核心版本與外掛相依套件…",
+          updateArming: "正在儲存外掛資料並準備安裝…",
           updateAwaitingPackages: "請補齊升級所需的軟體套件",
           updateAwaitingConfirmation: "等待繼續升級",
           updateBlocked: "無法繼續本次升級",

@@ -1525,6 +1525,7 @@ const en = {
           useNextBoot: 'Use for next boot',
           slotSwitched: 'Next boot slot updated',
           updateChecking: "Checking kernel versions and plugin dependencies…",
+          updateArming: "Saving plugin data and preparing to install…",
           updateAwaitingPackages: "Upload the missing packages to continue",
           updateAwaitingConfirmation: "Waiting to continue the update",
           updateBlocked: "This update cannot continue",

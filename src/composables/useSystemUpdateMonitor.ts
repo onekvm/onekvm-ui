@@ -1,7 +1,7 @@
 import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
 import { api, type SystemOnlineUpdateProgress, type SystemUpdateStatus } from '@/api/client'
 
-const activePhases = new Set(['uploading', 'downloading', 'checking', 'installing'])
+const activePhases = new Set(['uploading', 'downloading', 'checking', 'arming', 'installing'])
 
 /** Reattach to the server's update when a settings page is opened or refreshed. */
 export function useSystemUpdateMonitor(

@@ -823,14 +823,15 @@ function updateOperationLabel(operation: string) {
     if (onlineUpdateProgress.value?.phase === 'error') return t('settings.advancedSettings.systemPage.updateFailed', 'System update failed')
     if (onlineUpdateProgress.value?.phase === 'complete' || updateRestartPending.value) return t('settings.advancedSettings.systemPage.updateComplete', 'System update installed')
     if (onlineUpdateProgress.value?.phase === 'checking') return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
+    if (onlineUpdateProgress.value?.phase === 'arming') return t('settings.advancedSettings.systemPage.updateArming', 'Saving plugin data and preparing to install…')
     if (onlineUpdateProgress.value?.phase === 'awaiting_packages') {
-      if (updateInstalling.value) return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
+      if (updateInstalling.value) return t('settings.advancedSettings.systemPage.updateArming', 'Saving plugin data and preparing to install…')
       if (updatePreflightState.value === 'ready' || updatePreflightState.value === 'unavailable') return t('settings.advancedSettings.systemPage.updateAwaitingConfirmation', 'Waiting to continue the update')
       if (updatePreflightState.value === 'blocked') return t('settings.advancedSettings.systemPage.updateBlocked', 'This update cannot continue')
       if (updatePreflightState.value === 'missing') return t('settings.advancedSettings.systemPage.updateAwaitingPackages', 'Upload the missing packages to continue')
       return t('settings.advancedSettings.systemPage.updateChecking', 'Checking kernel versions and plugin dependencies…')
     }
-    if (onlineUpdateProgress.value?.phase === 'downloading') return t('settings.advancedSettings.systemPage.updateDownloading', '正在下载升级包')
+    if (onlineUpdateProgress.value?.phase === 'downloading') return t('settings.advancedSettings.systemPage.updateDownloading', 'Downloading update bundle')
     if (onlineUpdateProgress.value?.phase === 'installing' || updateInstalling.value) return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
     return updateFile.value
       ? t('settings.advancedSettings.systemPage.bundleReady', 'Bundle selected')

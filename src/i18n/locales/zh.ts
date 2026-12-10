@@ -1524,6 +1524,7 @@ const zh = {
           useNextBoot: '设为下次启动',
           slotSwitched: '下次启动分区已更新',
           updateChecking: "正在检查内核版本和插件依赖…",
+          updateArming: "正在保存插件数据并准备安装…",
           updateAwaitingPackages: "请补齐升级所需的软件包",
           updateAwaitingConfirmation: "等待继续升级",
           updateBlocked: "无法继续本次升级",

@@ -1521,6 +1521,7 @@ const en = {
           installVerifying: "Verifying the update bundle",
           installWriting: "Writing the new system",
           switchSlotDiscardUpdate: "The installed update will be discarded. To use it, update again. Use this slot on the next boot?",
+          switchBadSlotDiscardUpdate: "The installed update will be discarded. To use it, update again. This slot is marked bad. Use it for the next boot anyway?",
           useNextBoot: 'Use for next boot',
           slotSwitched: 'Next boot slot updated',
           updateChecking: "Checking kernel versions and plugin dependencies…",

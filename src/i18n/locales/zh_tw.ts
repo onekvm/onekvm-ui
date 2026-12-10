@@ -1520,6 +1520,7 @@ const zh_tw = {
           installVerifying: "正在校驗升級套件",
           installWriting: "正在寫入新系統",
           switchSlotDiscardUpdate: "已安裝的更新將被放棄，需要時請重新升級。下次啟動時使用這個分割區？",
+          switchBadSlotDiscardUpdate: "已安裝的更新將被放棄，需要時請重新升級。這個分割區已標記為異常，仍要在下次啟動時使用嗎？",
           useNextBoot: '設為下次啟動',
           slotSwitched: '下次啟動分割區已更新',
           updateChecking: "正在檢查核心版本與外掛相依套件…",

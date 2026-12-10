@@ -18,6 +18,33 @@ export function systemUpdateErrorText(raw: string, translate: (key: string, fall
   } else if (text.includes('[update_extract_failed]') || text.includes('extract verified update bundle:')) {
     kind = 'extractFailed'
     fallback = 'Could not verify or extract the update file. Check available storage and upload a complete firmware file again.'
+  } else if (text.includes('[update_check_failed]') || text.startsWith('check github releases:')) {
+    kind = 'checkFailed'
+    fallback = "Couldn't get release information from GitHub. Check the device's network, then try again."
+  } else if (text.includes('[update_network_disabled]')) {
+    kind = 'networkDisabled'
+    fallback = "This device's network policy blocks update downloads. Upload an update bundle instead."
+  } else if (text.includes('[update_download_failed]') || text.startsWith('download update:')) {
+    kind = 'downloadFailed'
+    fallback = "Couldn't download the update bundle. Check the device's network, then try again."
+  } else if (text.includes('[update_source_failed]')) {
+    kind = 'sourceFailed'
+    fallback = "Couldn't get the update bundle from the address you entered. Check the address and the device's network, then try again."
+  } else if (text.includes('[update_source_unreadable]')) {
+    kind = 'sourceUnreadable'
+    fallback = "Couldn't read the selected update bundle. Make sure the file exists and is complete."
+  } else if (text.includes('[update_size_mismatch]') || text.includes('update download is incomplete')) {
+    kind = 'sizeMismatch'
+    fallback = "The update bundle isn't the expected size and may be incomplete. Try again."
+  } else if (text.includes('[update_too_large]')) {
+    kind = 'tooLarge'
+    fallback = "The update bundle is larger than 512 MiB and can't be installed."
+  } else if (text.includes('[update_storage_failed]')) {
+    kind = 'storageFailed'
+    fallback = "Couldn't save the update bundle. Check the device's free storage, then try again."
+  } else if (text.includes('[update_interrupted]')) {
+    kind = 'interrupted'
+    fallback = 'The update stopped before it was ready to install. Start it again.'
   } else if (text.includes('[update_rate_limited]')) {
     const retry = new Date(/try again after (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/i.exec(raw)?.[1] || NaN)
     if (!Number.isNaN(retry.getTime())) {

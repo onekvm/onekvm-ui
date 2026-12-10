@@ -1526,7 +1526,7 @@ const zh_tw = {
           allowUntrustedFirmware: "本次升級允許不可信韌體",
           untrustedFirmwareHint: "僅本次接受內置信任庫以外的簽章憑證。仍校驗 fwup 格式、簽章有效性、資料完整性及機型。請確認韌體來源可靠。",
           untrustedFirmwareConfirm: "將非內置信任憑證簽署的韌體安裝到非活動分區？仍須通過 fwup 格式、簽章有效性、資料完整性及機型校驗。",
-          updateErrors: {"rateLimited": "GitHub 存取次數已達上限，請在 {time} 後再試。", "rateLimitedLater": "GitHub 存取次數已達上限，請稍後再試。", "unsupported": "此裝置不支援系統升級。如需升級，請將新韌體燒錄到裝置儲存空間。", "details": "技術詳情", "payloadCorrupted": "升級檔案資料校驗失敗，檔案可能損壞或傳輸不完整。請重新下載韌體，比對發布的 SHA-256 校驗值後再次上傳。", "signatureInvalid": "升級檔案簽章校驗失敗。請使用適用於此裝置的可信韌體，並檢查裝置日期和時間。", "kernelMetadataMissing": "升級計畫缺少目標核心相容資訊。請取消本次升級，重新上傳最新完整韌體；若仍失敗，請匯出診斷。此問題無法透過上傳外掛套件解決。", "extractFailed": "無法校驗或解壓縮升級檔案。請檢查可用儲存空間，並重新上傳完整韌體；若仍失敗，請查看技術詳情或匯出診斷。"},
+          updateErrors: {"rateLimited": "GitHub 存取次數已達上限，請在 {time} 後再試。", "rateLimitedLater": "GitHub 存取次數已達上限，請稍後再試。", "unsupported": "此裝置不支援系統升級。如需升級，請將新韌體燒錄到裝置儲存空間。", "details": "技術詳情", "payloadCorrupted": "升級檔案資料校驗失敗，檔案可能損壞或傳輸不完整。請重新下載韌體，比對發布的 SHA-256 校驗值後再次上傳。", "signatureInvalid": "升級檔案簽章校驗失敗。請使用適用於此裝置的可信韌體，並檢查裝置日期和時間。", "kernelMetadataMissing": "升級計畫缺少目標核心相容資訊。請取消本次升級，重新上傳最新完整韌體；若仍失敗，請匯出診斷。此問題無法透過上傳外掛套件解決。", "extractFailed": "無法校驗或解壓縮升級檔案。請檢查可用儲存空間，並重新上傳完整韌體；若仍失敗，請查看技術詳情或匯出診斷。", "checkFailed": "無法從 GitHub 取得版本資訊。請檢查裝置網路後重試。", "networkDisabled": "此裝置的網路原則禁止下載升級套件。請改為上傳升級套件。", "downloadFailed": "無法下載升級套件。請檢查裝置網路後重試。", "sourceFailed": "無法從所填位址取得升級套件。請檢查位址和裝置網路後重試。", "sourceUnreadable": "無法讀取所選的升級套件。請確認檔案存在且完整。", "sizeMismatch": "升級套件大小與預期不符，可能不完整。請重試。", "tooLarge": "升級套件超過 512 MiB，無法安裝。", "storageFailed": "無法儲存升級套件。請檢查裝置的可用儲存空間後重試。", "interrupted": "升級在準備完成前中斷，請重新開始。"},
           pluginUpdate: {
             title: "升級前檢查",
             currentKernel: "目前核心版本",

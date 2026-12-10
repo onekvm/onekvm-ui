@@ -1059,7 +1059,7 @@ async function uploadSystemUpdate(file: File) {
     bundleUpload.finish(upload)
     updateInstalling.value = false
     updateStarted.value = false
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(systemUpdateErrorText(reason instanceof Error ? reason.message : String(reason), t))
     await updateMonitor.refresh()
   }
 }

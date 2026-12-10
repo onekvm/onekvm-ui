@@ -598,6 +598,7 @@ const showUpdateStatus = computed(() => {
   if (phase === 'awaiting_packages' && !updateInstalling.value) return updatePreflightState.value !== 'hidden'
   return updateStarted.value && phase !== 'complete'
 })
+const updateUploading = computed(() => bundleUpload.uploading.value || onlineUpdateProgress.value?.phase === 'uploading')
 // Once an update starts, its source is fixed: show only its progress, check or restart prompt.
 const showUpdateSources = computed(() => !updateInstalling.value
   && (systemUpdate.value?.operation ?? 'idle') === 'idle'
@@ -838,6 +839,13 @@ function updateOperationLabel(operation: string) {
   return t('settings.advancedSettings.systemPage.updateInstalling', 'Installing')
 }
 
+/** RAUC reports English steps; it verifies the bundle before it updates the slots. */
+function installStepLabel(message: string) {
+  return /^(updating slot|checking slot|copying|running|installing done)/i.test(message)
+    ? t('settings.advancedSettings.systemPage.installWriting', 'Writing the new system')
+    : t('settings.advancedSettings.systemPage.installVerifying', 'Verifying the update bundle')
+}
+
 function onlineUpdateLabel(update: SystemOnlineUpdate) {
   if (update.available) return t('settings.advancedSettings.systemPage.onlineAvailable', 'A new system update is available')
   if (update.reason === 'unsupported') return t('settings.advancedSettings.systemPage.updateErrors.unsupported', 'This device does not support system updates. To update, flash new firmware to its storage.')
@@ -902,19 +910,27 @@ function confirmSlotSwitch(slot: SystemUpdateSlot) {
   const marked = slot.boot_status === 'bad'
   // The slot an update just wrote stays marked bad only until it starts.
   const bad = marked && slot.name !== installedSlot.value
+  // Choosing the running slot again discards an installed update that has not started.
+  const discard = slot.state === 'booted' && !!installedSlot.value
   dialog.warning({
     title: t('settings.advancedSettings.systemPage.switchSlot', 'Switch boot slot'),
     content: bad
       ? t('settings.advancedSettings.systemPage.switchBadSlotConfirm', 'This slot is marked bad. Use it for the next boot anyway?')
-      : t('settings.advancedSettings.systemPage.switchSlotConfirm', 'Use this slot on the next boot?'),
+      : discard
+        ? t('settings.advancedSettings.systemPage.switchSlotDiscardUpdate', 'The installed update will be discarded. To use it, update again. Use this slot on the next boot?')
+        : t('settings.advancedSettings.systemPage.switchSlotConfirm', 'Use this slot on the next boot?'),
     positiveText: t('settings.advancedSettings.systemPage.useNextBoot', 'Use for next boot'),
     negativeText: t('common.cancel', 'Cancel'),
-    positiveButtonProps: bad ? { type: 'error' } : { type: 'primary' },
+    positiveButtonProps: bad ? { type: 'error' } : discard ? { type: 'warning' } : { type: 'primary' },
     onPositiveClick: async () => {
       slotSwitching.value = slot.name
       try {
         systemUpdate.value = await api.setSystemUpdateSlot(slot.name, marked)
         message.success(t('settings.advancedSettings.systemPage.slotSwitched', 'Next boot slot updated'))
+        if (discard) {
+          updateStarted.value = false
+          void updateMonitor.refresh()
+        }
       } catch (reason) {
         message.error(reason instanceof Error ? reason.message : String(reason))
         return false
@@ -2704,13 +2720,13 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                 <template v-if="systemUpdate && systemUpdate.supported !== false">
                   <section v-if="showUpdateStatus" ref="updateStatusSection" class="system-settings-group">
                     <h2>{{ t('settings.advancedSettings.systemPage.updateStatus', '升级状态') }}</h2>
-                    <p v-if="updateInstalling">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
+                    <p v-if="updateUploading">{{ t('settings.advancedSettings.systemPage.updateBackground', 'After upload, the update continues in the background. You can return to this page to view its progress.') }}</p>
                     <div class="system-update-panel">
                       <div class="system-update-status">
                         <Download :size="19" />
                         <div>
                           <strong>{{ updateOperationLabel(systemUpdate.operation) }}</strong>
-                          <span>{{ systemUpdate.operation !== 'idle' ? systemUpdate.progress.message || systemUpdate.compatible : systemUpdate.compatible }}</span>
+                          <span>{{ systemUpdate.operation !== 'idle' ? installStepLabel(systemUpdate.progress.message) : systemUpdate.compatible }}</span>
                         </div>
                         <span v-if="systemUpdate.operation !== 'idle'">{{ systemUpdate.progress.percentage }}%</span>
                       </div>

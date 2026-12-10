@@ -16,4 +16,21 @@ const limited = '[update_rate_limited] GitHub API rate limit reached (HTTP 403);
 assert.match(systemUpdateErrorText(limited, en), /^GitHub request limit reached\. Try again after \d{2}:\d{2}\.$/)
 assert.equal(systemUpdateErrorText(limited, (key) => key), 'settings.advancedSettings.systemPage.updateErrors.rateLimited')
 assert.equal(systemUpdateErrorText('[update_rate_limited] GitHub API rate limit reached (HTTP 429); try again later', en), 'GitHub request limit reached. Try again later.')
+const key = (name: string) => name
+const coded: Array<[string, string]> = [
+  ['[update_check_failed] check GitHub releases: Connection Failed', 'checkFailed'],
+  ['check GitHub releases: Connection Failed', 'checkFailed'],
+  ['[update_network_disabled] update is disabled by the installed network policy', 'networkDisabled'],
+  ['[update_download_failed] download update: https://github.com/x.fwup: status code 404', 'downloadFailed'],
+  ['download update: http://127.0.0.1:9/update.fwup: Connection Failed', 'downloadFailed'],
+  ['[update_source_failed] TFTP download failed: timeout', 'sourceFailed'],
+  ['[update_source_unreadable] open update bundle: No such file or directory', 'sourceUnreadable'],
+  ['[update_size_mismatch] update bundle is empty or incomplete', 'sizeMismatch'],
+  ['update download is incomplete', 'sizeMismatch'],
+  ['[update_too_large] update bundle exceeds 512 MiB', 'tooLarge'],
+  ['[update_storage_failed] store update: No space left on device (os error 28)', 'storageFailed'],
+  ['[update_interrupted] update download was interrupted', 'interrupted'],
+]
+for (const [error, kind] of coded) assert.equal(systemUpdateErrorText(error, key), `settings.advancedSettings.systemPage.updateErrors.${kind}`)
+assert.match(systemUpdateErrorText('[update_download_failed] download update: x', en), /^Couldn't download the update bundle/)
 console.log('system update errors passed')

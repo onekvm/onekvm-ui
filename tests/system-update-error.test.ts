@@ -30,6 +30,10 @@ const coded: Array<[string, string]> = [
   ['[update_too_large] update bundle exceeds 512 MiB', 'tooLarge'],
   ['[update_storage_failed] store update: No space left on device (os error 28)', 'storageFailed'],
   ['[update_interrupted] update download was interrupted', 'interrupted'],
+  ['onekvm-extension: download update: https://github.com/x.fwup: status code 404', 'downloadFailed'],
+  ['onekvm-extension: check GitHub releases: Connection Failed', 'checkFailed'],
+  ['[update_source_failed] download update: http://127.0.0.1:9/update.fwup: Connection Failed', 'sourceFailed'],
+  ['[update_source_unreadable] read NFS bundle: check GitHub releases: x', 'sourceUnreadable'],
 ]
 for (const [error, kind] of coded) assert.equal(systemUpdateErrorText(error, key), `settings.advancedSettings.systemPage.updateErrors.${kind}`)
 assert.match(systemUpdateErrorText('[update_download_failed] download update: x', en), /^Couldn't download the update bundle/)

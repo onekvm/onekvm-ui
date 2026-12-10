@@ -1,6 +1,8 @@
 /** Recognize stable helper codes and diagnostics returned by older images. */
 export function systemUpdateErrorText(raw: string, translate: (key: string, fallback: string) => string): string {
   const text = raw.toLowerCase()
+  // Older Core sent bare diagnostics; a coded message is matched by its code only.
+  const legacy = !/\[update_[a-z_]+\]/.test(text)
   let kind: string
   let fallback: string
   if (text.includes('[update_unsupported]')) {
@@ -18,13 +20,13 @@ export function systemUpdateErrorText(raw: string, translate: (key: string, fall
   } else if (text.includes('[update_extract_failed]') || text.includes('extract verified update bundle:')) {
     kind = 'extractFailed'
     fallback = 'Could not verify or extract the update file. Check available storage and upload a complete firmware file again.'
-  } else if (text.includes('[update_check_failed]') || text.startsWith('check github releases:')) {
+  } else if (text.includes('[update_check_failed]') || (legacy && text.includes('check github releases:'))) {
     kind = 'checkFailed'
     fallback = "Couldn't get release information from GitHub. Check the device's network, then try again."
   } else if (text.includes('[update_network_disabled]')) {
     kind = 'networkDisabled'
     fallback = "This device's network policy blocks update downloads. Upload an update bundle instead."
-  } else if (text.includes('[update_download_failed]') || text.startsWith('download update:')) {
+  } else if (text.includes('[update_download_failed]') || (legacy && text.includes('download update:'))) {
     kind = 'downloadFailed'
     fallback = "Couldn't download the update bundle. Check the device's network, then try again."
   } else if (text.includes('[update_source_failed]')) {

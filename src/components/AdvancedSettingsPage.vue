@@ -914,10 +914,12 @@ function confirmSlotSwitch(slot: SystemUpdateSlot) {
   const discard = slot.state === 'booted' && !!installedSlot.value
   dialog.warning({
     title: t('settings.advancedSettings.systemPage.switchSlot', 'Switch boot slot'),
-    content: bad
-      ? t('settings.advancedSettings.systemPage.switchBadSlotConfirm', 'This slot is marked bad. Use it for the next boot anyway?')
-      : discard
-        ? t('settings.advancedSettings.systemPage.switchSlotDiscardUpdate', 'The installed update will be discarded. To use it, update again. Use this slot on the next boot?')
+    content: discard
+      ? bad
+        ? t('settings.advancedSettings.systemPage.switchBadSlotDiscardUpdate', 'The installed update will be discarded. To use it, update again. This slot is marked bad. Use it for the next boot anyway?')
+        : t('settings.advancedSettings.systemPage.switchSlotDiscardUpdate', 'The installed update will be discarded. To use it, update again. Use this slot on the next boot?')
+      : bad
+        ? t('settings.advancedSettings.systemPage.switchBadSlotConfirm', 'This slot is marked bad. Use it for the next boot anyway?')
         : t('settings.advancedSettings.systemPage.switchSlotConfirm', 'Use this slot on the next boot?'),
     positiveText: t('settings.advancedSettings.systemPage.useNextBoot', 'Use for next boot'),
     negativeText: t('common.cancel', 'Cancel'),

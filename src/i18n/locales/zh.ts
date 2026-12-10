@@ -1520,6 +1520,7 @@ const zh = {
           installVerifying: "正在校验升级包",
           installWriting: "正在写入新系统",
           switchSlotDiscardUpdate: "已安装的更新将被放弃，需要时请重新升级。下次启动时使用这个分区？",
+          switchBadSlotDiscardUpdate: "已安装的更新将被放弃，需要时请重新升级。这个分区已标记为异常，仍要在下次启动时使用吗？",
           useNextBoot: '设为下次启动',
           slotSwitched: '下次启动分区已更新',
           updateChecking: "正在检查内核版本和插件依赖…",

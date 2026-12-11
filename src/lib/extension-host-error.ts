@@ -1,4 +1,17 @@
-const HOST_PREFIX = /^(?:(?:onekvm-extension-host|onekvm-extension|extension host):\s*)+/
+const HOST_PREFIX = new RegExp(`^(?:(?:${[
+  'onekvm-extension(?:-host|-helper|-manager)?',
+  'extension host(?: unavailable)?',
+  'write extension host request',
+  'decode extension host response',
+  'execute action',
+  'run controller',
+  'ensure process',
+  'remove process',
+  'remove all processes',
+  'restart process',
+  'list processes',
+  'controller action [\\w-]+/[\\w.-]*',
+].join('|')}):\\s*)+`)
 const LOCALIZED_ERROR = 'localized-error: '
 const ERROR_CODE_PREFIX = /^extension-error:\s*/
 const HTTP_STATUS = /^HTTP ([1-5]\d{2})$/i
@@ -6,7 +19,10 @@ const HTTP_STATUS = /^HTTP ([1-5]\d{2})$/i
 type Translate = (path: string, fallback: string) => string
 
 export function hasExtensionHostErrorPrefix(error: unknown) {
-  return error instanceof Error && error.message.split(/\r?\n/).some(line => HOST_PREFIX.test(line.trim()))
+  return error instanceof Error && error.message.split(/\r?\n/).some(line => {
+    const text = line.trim()
+    return HOST_PREFIX.test(text) || text.startsWith(LOCALIZED_ERROR) || ERROR_CODE_PREFIX.test(text)
+  })
 }
 
 export function extensionHostErrorText(

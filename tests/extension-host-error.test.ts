@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { extensionHostErrorText } from '../src/lib/extension-host-error.ts'
+import { extensionHostErrorText, hasExtensionHostErrorPrefix } from '../src/lib/extension-host-error.ts'
 import english from '../src/i18n/locales/en.ts'
 import simplified from '../src/i18n/locales/zh.ts'
 import traditional from '../src/i18n/locales/zh_tw.ts'
@@ -30,6 +30,44 @@ test('extension-provided text and startup failures retain their details', () => 
   assert.equal(
     extensionHostErrorText('onekvm-extension: localized-error: ', fallback),
     english.translation.settings.plugins.operationFailed,
+  )
+})
+
+test('Core and host wrappers are stripped only at the start of an error line', () => {
+  const reason = 'token rejected'
+  for (const prefix of [
+    'execute action: ',
+    'onekvm-extension-helper: ',
+    'onekvm-extension-manager: ',
+    'extension host unavailable: ',
+    'write extension host request: ',
+    'decode extension host response: ',
+    'run controller: ',
+    'ensure process: ',
+    'remove process: ',
+    'remove all processes: ',
+    'restart process: ',
+    'list processes: ',
+    'controller action remove/worker: ',
+  ]) {
+    assert.equal(hasExtensionHostErrorPrefix(new Error(prefix + reason)), true, prefix)
+    assert.equal(
+      extensionHostErrorText('onekvm-extension-host: ' + prefix + 'onekvm-extension-helper: ' + reason, fallback),
+      'The plugin could not complete the operation. Reason: token rejected',
+      prefix,
+    )
+  }
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-helper: execute action: localized-error: 请检查令牌。', fallback),
+    '请检查令牌。',
+  )
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-host: execute action: HTTP 502', fallback),
+    'The plugin could not complete the operation (HTTP 502).',
+  )
+  assert.equal(
+    extensionHostErrorText('Token issue during execute action: token rejected', fallback),
+    'The plugin could not complete the operation. Reason: Token issue during execute action: token rejected',
   )
 })
 

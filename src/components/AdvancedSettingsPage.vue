@@ -2,6 +2,10 @@
 import { systemUpdateErrorText } from '@/lib/system-update-error'
 import SystemUpdateError from './SystemUpdateError.vue'
 import { useAsyncDialog } from '@/composables/useAsyncDialog'
+import { suspendMjpegStreams } from '@/composables/useMJPEGStream'
+import { useTransport } from '@/composables/useTransport'
+import { saveDisplayConfig } from '@/lib/display-config'
+import { onekvm } from '@/lib/onekvm'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
 import {
   ArrowLeft,
@@ -204,6 +208,7 @@ const props = defineProps<{
   videoSessionId: string
   mediaTransfer: MediaTransferState
 }>()
+const { state: consoleState } = useTransport()
 const emit = defineEmits<{ close: []; navigate: [route: string]; 'restore-media-transfer': [] }>()
 const fileManagerPage = shallowRef<InstanceType<typeof FileManagerPage> | null>(null)
 const fileTransfer = shallowRef(emptyMediaTransfer())
@@ -1538,12 +1543,19 @@ async function save() {
   try {
     // Display edits must preserve current settings in other domains. Form
     // defaults and a stale network draft do not belong in a video save.
-    const nextConfig = paneSection.value === 'display'
-      ? { ...await api.getConfig(), video: config.value.video }
-      : paneSection.value === 'usb'
-        ? await usbSaveConfig()
-      : config.value
-		const response = await api.saveConfig(nextConfig, props.videoSessionId)
+    const saveConfig = (draft: OneKVMConfig) => api.saveConfig(draft, props.videoSessionId)
+    const { config: nextConfig, response } = paneSection.value === 'display'
+      ? await saveDisplayConfig(config.value.video, {
+        load: api.getConfig,
+        save: saveConfig,
+        consoleMode: props.embedded ? consoleState.value.videoMode : undefined,
+        suspendMjpeg: suspendMjpegStreams,
+        reconnect: () => onekvm.reconnect(),
+      })
+      : await (async () => {
+        const draft = paneSection.value === 'usb' ? await usbSaveConfig() : config.value!
+        return { config: draft, response: await saveConfig(draft) }
+      })()
 		if (response.network_apply?.pending) {
 			setNetworkApplyStatus(response.network_apply)
 		} else {

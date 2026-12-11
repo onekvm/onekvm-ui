@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
+    "test:display-config": "node --experimental-strip-types tests/display-config.test.ts",
     "test:mjpeg-multipart": "node --experimental-strip-types tests/mjpeg-multipart.test.ts",
     "dev": "vite",
     "dev:recovery": "vite --config vite.recovery.config.ts",

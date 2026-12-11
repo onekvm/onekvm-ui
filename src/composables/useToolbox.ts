@@ -2,6 +2,7 @@ import { computed, inject, markRaw, onBeforeUnmount, onMounted, provide, reactiv
 import { useMessage } from 'naive-ui'
 import { api, extensionLocalizedText, type ExtensionStatus, type ConsoleExtension, type ExtensionToolboxItem } from '@/api/client'
 import { toolbarLauncherActive } from '@/lib/toolbar-dock'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { useAuth } from './useAuth'
 import { hasPermission } from '@/build'
 import { currentLanguage, t } from '@/i18n/runtime'
@@ -282,7 +283,7 @@ export function useToolbox() {
         const next = await api.getConsoleExtensions()
         if (generation === current) acceptCatalog(next)
       } catch (reason) {
-        if (generation === current) error.value = reason instanceof Error ? reason.message : String(reason)
+        if (generation === current) error.value = extensionHostErrorText(reason, t)
       } finally {
         if (generation === current) loading.value = false
         refreshPromise = null
@@ -308,12 +309,16 @@ export function useToolbox() {
       const item = extension.toolbox?.items.find(i => `${extension.id}/${i.id}` === id)
       if (!extension.enabled || !item || toolCacheKey(extension, item) !== toolCacheKey(tool.extension, tool.item)) {
         await refresh()
-        throw new Error(t('toolbox.invalidated'))
+        message.error(t('toolbox.invalidated'))
+        return
       }
       const updatedTool = { ...tool, extension, item }
       instances.value = [...instances.value, { id, tool: updatedTool, extension, trigger, sequence: ++sequence, cacheKey: toolCacheKey(extension, item) }]
       focus(id)
-    } catch (reason) { message.error(reason instanceof Error ? reason.message : String(reason)) }
+    } catch (reason) {
+      message.error(extensionHostErrorText(reason, t, id =>
+        id === tool.extension.id ? tool.extension.name : id))
+    }
   }
   function open(id: string, trigger: HTMLElement | null = document.activeElement instanceof HTMLElement ? document.activeElement : null) {
     const existing = opening.get(id)

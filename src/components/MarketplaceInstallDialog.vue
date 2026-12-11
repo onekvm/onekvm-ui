@@ -105,6 +105,7 @@ const progressDescription = computed(() => {
 })
 
 const progressStatus = computed(() => {
+  if (progress.value.status === 'error' || progress.value.phase === 'error') return ''
   const bytesText = progress.value.bytes > 0 || progress.value.totalBytes > 0
     ? fillMarketplaceTemplate(t('network.wireguard.installerProgressBytes', '{received} / {total}'), {
       received: marketplaceFormatStorageBytes(progress.value.bytes),

@@ -340,7 +340,7 @@ watch(() => props.extension.settings, () => syncDraft())
   <n-spin class="extension-content-spin" :show="loading" :aria-busy="loading">
     <n-alert v-if="error" type="error" :show-icon="false">{{ error }}</n-alert>
     <div v-else-if="layout" class="extension-layout-page">
-      <n-alert v-if="extension.error" type="error" :show-icon="false">{{ extension.error }}</n-alert>
+      <n-alert v-if="extension.error" type="error" :show-icon="false">{{ hostError(extension.error) }}</n-alert>
       <section class="extension-runtime-summary">
         <div class="extension-runtime-state">
           <span class="extension-runtime-dot" :class="{ running: extension.running }" />

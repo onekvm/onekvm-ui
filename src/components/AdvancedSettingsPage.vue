@@ -1483,7 +1483,7 @@ async function installNetworkEnvironment(id: NetworkEnvironmentId, done: (close:
     environmentInstallerOpen.value = true
     close = true
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t))
   } finally {
     done(close)
   }

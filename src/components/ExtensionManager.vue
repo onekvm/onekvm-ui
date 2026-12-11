@@ -593,7 +593,7 @@ watch([() => props.focus, extensions], ([focus]) => {
           </div>
 
           <div v-if="status.error" class="extension-error">
-            <n-alert type="error" :show-icon="false">{{ status.error }}</n-alert>
+            <n-alert type="error" :show-icon="false">{{ extensionErrorMessage(status.error) }}</n-alert>
           </div>
         </li>
       </ul>

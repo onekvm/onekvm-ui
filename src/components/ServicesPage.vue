@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type Component }
 import { Box, Clock3, Database, Play, RotateCw, Server, ServerCog, Settings2, Shield, Square, SquareTerminal } from '@/icons'
 import { useMessage } from 'naive-ui'
 
-import { api, type ExtensionSummary, type ManagedService } from '@/api/client'
+import { api, extensionTranslation, type ExtensionSummary, type ManagedService } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { brandPluginIconUrl, namedPluginIcon } from '@/lib/plugin-icons'
+import { extensionHostErrorText, hasExtensionHostErrorPrefix } from '@/lib/extension-host-error'
 
 import OneKVMServiceSettingsDrawer from './OneKVMServiceSettingsDrawer.vue'
 import SSHServiceSettingsDrawer from './SSHServiceSettingsDrawer.vue'
@@ -87,7 +88,9 @@ async function refresh(showSpinner = false) {
     services.value = await api.getServices()
     error.value = ''
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    error.value = hasExtensionHostErrorPrefix(reason)
+      ? extensionHostErrorText(reason, t)
+      : reason instanceof Error ? reason.message : String(reason)
   } finally {
     refreshing.value = false
     loading.value = false
@@ -116,7 +119,14 @@ async function perform(service: ManagedService, action: ServiceAction) {
   } catch (reason) {
 	service.running = previous.running
 	service.enabled = previous.enabled
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    if (service.kind === 'extension') {
+      message.error(extensionHostErrorText(reason, t, id => {
+        const extension = extensionsByID.value.get(id)
+        return extension ? extensionTranslation(extension, currentLanguage.value).name : id
+      }))
+    } else {
+      message.error(reason instanceof Error ? reason.message : String(reason))
+    }
   } finally {
     busy.value = ''
   }

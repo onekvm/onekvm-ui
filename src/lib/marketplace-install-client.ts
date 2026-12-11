@@ -35,6 +35,10 @@ function delay(milliseconds: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds))
 }
 
+function localizedError(message: string) {
+  return new Error(`localized-error: ${message}`)
+}
+
 export async function loadMarketplaceInstallPackage(extension: ExtensionSummary, id: string) {
   await ensureExtensionShell(extension)
   const response = await invokeExtensionShell<MarketplaceListResponse>(
@@ -79,11 +83,12 @@ async function waitForMarketplaceInstall(
     }
     if ((status === 'ok' || phase === 'done') && (sawJob || currentPackage === packageName)) return
     if (status === 'error' || phase === 'error') {
-      throw new Error(String(progress.error || progress.message || errors.failed))
+      const reason = progress.error || progress.message
+      throw reason ? new Error(String(reason)) : localizedError(errors.failed)
     }
     await delay(250)
   }
-  throw new Error(errors.timedOut)
+  throw localizedError(errors.timedOut)
 }
 
 // Same Plugin Marketplace shell calls the marketplace page uses:
@@ -105,7 +110,7 @@ export async function installMarketplacePackage(
     },
   )
   if (response?.status && !['started', 'ok'].includes(response.status)) {
-    throw new Error(errors.rejected)
+    throw localizedError(errors.rejected)
   }
   try {
     await waitForMarketplaceInstall(pkg.packageName, errors, onProgress)

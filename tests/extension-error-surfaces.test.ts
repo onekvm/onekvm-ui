@@ -62,9 +62,21 @@ const plugin = { id: 'fixture', name: 'Fixture', version: '1.0', installed: true
 const forbidden = simplified.translation.settings.plugins.operationForbidden
 const requestTooLarge = simplified.translation.settings.plugins.requestTooLarge
 const notices: string[] = []
+const storageRequired = simplified.translation.settings.plugins.installationSpaceRequired
+  .replace('{required}', '8192').replace('{available}', '4096')
+let installStatus = 'space'
 const fixture = {
-  button: fixtureComponents['n-button'],
-  api: { updateExtension: async () => { throw Object.assign(new Error('request body is too large'), { status: 413 }) } },
+  components: fixtureComponents,
+  card: defineComponent({ setup(_, { slots }) { return () => h('card', [slots.default?.(), slots.footer?.()]) } }),
+  details: defineComponent({ props: ['show', 'error'], setup(props) { return () => props.show ? h('details-error', props.error) : null } }),
+  api: {
+    updateExtension: async () => { throw Object.assign(new Error('request body is too large'), { status: 413 }) },
+    getExtension: async () => { throw Object.assign(new Error('permission denied'), { status: 403 }) },
+  },
+  install: async () => {
+    if (installStatus !== 'space') return { status: 'rejected' }
+    throw new Error('onekvm-extension-host: extension installation requires 8192 free bytes on /data (available: 4096)')
+  },
   translate(key: string, fallback: string) {
     let value: unknown = simplified.translation
     for (const part of key.split('.')) value = (value as Record<string, unknown> | undefined)?.[part]
@@ -85,7 +97,7 @@ const fixture = {
 const mocks: Record<string, string> = {
   '@/api/client': 'export const api=globalThis.__extensionViewFixture.api, extensionAssetURL=()=>"", extensionTranslation=value=>value',
   '@/i18n/runtime': 'export const currentLanguage={value:"zh"}, t=globalThis.__extensionViewFixture.translate',
-  '@/extensions/pluginUi': 'export const validateExtensionSettings=()=>null, loadVueExtensionPage=async()=>{ throw Object.assign(new Error("onekvm-extension-host: permission denied"), {status:403}) }',
+  '@/extensions/pluginUi': 'export const ensureExtensionShell=async()=>{}, invokeExtensionShell=globalThis.__extensionViewFixture.install, validateExtensionSettings=()=>null, loadVueExtensionPage=async()=>{ throw Object.assign(new Error("onekvm-extension-host: permission denied"), {status:403}) }',
   '@/extensions/toolboxRuntime': 'export const loadExtensionTool=async()=>({component:globalThis.__extensionViewFixture.tool,dispose(){}})',
   '@/extensions/independentWindows': 'export const registerIndependentWindowHost=()=>()=>{}',
   '@/composables/useToolbox': 'export const useToolboxContext=()=>({registerActions:()=>()=>{},finishOpening(){}})',
@@ -94,7 +106,12 @@ const mocks: Record<string, string> = {
   '@/composables/useUninstallExtension': 'export const uninstallExtension=async()=>true',
   '@/lib/onekvm': 'export const onekvm={}',
   '@/lib/console-frame': 'export const captureConsoleFrame=()=>null,captureConsoleSelectionFrame=()=>null',
-  'naive-ui': 'export const NButton=globalThis.__extensionViewFixture.button, NSpace={}, useMessage=()=>({error:text=>globalThis.__extensionViewFixture.notices.push(text)})',
+  '@/lib/plugin-icons': 'export const pluginIcon=()=>({ url:"", component:null })',
+  '@/icons': 'export const CircleCheck=()=>null, Download=()=>null, Info=()=>null, PackageCheck=()=>null',
+  'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress={}, NSpace={}, useMessage=()=>({error:text=>fixture.notices.push(text)})',
+  './ExtensionDetailsModal.vue': 'export default globalThis.__extensionViewFixture.details',
+  './InstallLogDetails.vue': 'export default { render:()=>null }',
+  './InstallEnableOption.vue': 'export default { render:()=>null }',
 }
 Object.assign(globalThis, { __extensionViewFixture: fixture })
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -115,7 +132,7 @@ const server = await createServer({
       if (specifier.startsWith('\0extension-fixture:')) return mocks[specifier.slice('\0extension-fixture:'.length)]
     },
     async transform(source, id) {
-      if (!id.endsWith('.vue')) return
+      if (id.startsWith('\0') || !id.endsWith('.vue')) return
       const { descriptor } = parse(source, { filename: id })
       const script = compileScript(descriptor, { id, inlineTemplate: true })
       return transformWithEsbuild(script.content, id, { loader: 'ts' })
@@ -153,6 +170,39 @@ try {
     await (save.props.onClick as () => Promise<void>)()
     assert.deepEqual(notices, [requestTooLarge], 'Tool save failures use the localized request size message')
   } finally { tool.unmount() }
+
+  const { default: MarketplaceInstaller } = await server.ssrLoadModule('/src/components/MarketplaceInstallDialog.vue')
+  const installerSurface = node()
+  const installer = renderer.createApp(MarketplaceInstaller, {
+    show: true,
+    entry: { ...plugin, packageName: 'fixture-package', kind: 'environment', i18n: {} },
+    onInstalled: async () => false,
+  })
+  installer.mount(installerSurface)
+  try {
+    const click = (key: string, fallback: string) => {
+      const button = find(installerSurface, element => element.tag === 'button' &&
+        textContent(element).trim() === fixture.translate(key, fallback))
+      assert.ok(button, textContent(installerSurface))
+      return (button.props.onClick as () => Promise<void>)()
+    }
+    const install = () => click('network.wireguard.installerInstall', 'Install')
+    const notice = () => textContent(find(installerSurface, element => element.tag === 'notice')!).trim()
+
+    await click('settings.plugins.details', 'Details')
+    await settle()
+    assert.equal(find(installerSurface, element => element.tag === 'details-error')?.text, forbidden)
+
+    await install()
+    await nextTick()
+    assert.equal(notice(), storageRequired)
+
+    installStatus = 'rejected'
+    await install()
+    await nextTick()
+    assert.equal(notice(),
+      fixture.translate('network.wireguard.installRejected', 'The Plugin Marketplace could not start this installation.'))
+  } finally { installer.unmount() }
 } finally {
   await server.close()
   Reflect.deleteProperty(globalThis, '__extensionViewFixture')

@@ -17,6 +17,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useNotifications } from '@/composables/useNotifications'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { Plus, RefreshCw, Save, Trash2 } from '@/icons'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import {
   MAX_CHANNELS,
   WEBHOOK_CHANNEL,
@@ -186,11 +187,16 @@ function errorText(reason: unknown) {
   return reason instanceof Error ? reason.message : String(reason)
 }
 
+function pluginChannelError(reason: unknown) {
+  return extensionHostErrorText(reason, t, pluginName)
+}
+
 async function loadChannels() {
   try {
-    channels.value = await api.getNotificationChannels()
+    const result = await api.getNotificationChannels()
+    channels.value = result.error ? { ...result, error: pluginChannelError(result.error) } : result
   } catch (reason) {
-    channels.value = { types: [], results: {}, error: errorText(reason) }
+    channels.value = { types: [], results: {}, error: pluginChannelError(reason) }
   }
 }
 
@@ -216,12 +222,13 @@ async function load() {
 
 async function save() {
   if (!form.value || !valid.value) return
+  const hasPluginChannels = form.value.channels.some((channel) => channel.type !== WEBHOOK_CHANNEL)
   saving.value = true
   try {
     apply(await api.saveNotificationConfig(normalized(form.value)))
     message.success(t('settings.success', 'Settings saved'))
   } catch (reason) {
-    message.error(errorText(reason))
+    message.error(hasPluginChannels ? pluginChannelError(reason) : errorText(reason))
   } finally {
     saving.value = false
   }
@@ -234,7 +241,7 @@ async function test(channel: NotificationChannelConfig) {
     await api.testNotificationChannel(normalizedChannel(channel))
     message.success(t('settings.advancedSettings.notificationsPage.testSent', 'Test notification sent'))
   } catch (reason) {
-    message.error(errorText(reason))
+    message.error(channel.type === WEBHOOK_CHANNEL ? errorText(reason) : pluginChannelError(reason))
   } finally {
     testing[key] = false
   }
@@ -244,15 +251,17 @@ const timeFormat = computed(() => new Intl.DateTimeFormat(document.documentEleme
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }))
 
-function lastResult(result: NotificationChannelResult | null | undefined) {
+function lastResult(channel: NotificationChannelConfig, result: NotificationChannelResult | null | undefined) {
   if (!result) return ''
   const parts: string[] = []
   if (result.at_unix_ms) {
     const at = timeFormat.value.format(new Date(result.at_unix_ms))
+    const reason = result.error || ''
+    const detail = reason && channel.type !== WEBHOOK_CHANNEL ? pluginChannelError(reason) : reason
     parts.push(result.ok
       ? t('settings.advancedSettings.notificationsPage.lastSent', 'Last sent {{time}}').replace('{{time}}', at)
       : t('settings.advancedSettings.notificationsPage.lastFailed', 'Failed {{time}}: {{error}}')
-        .replace('{{time}}', at).replace('{{error}}', result.error || ''))
+        .replace('{{time}}', at).replace('{{error}}', () => detail))
   }
   if (result.suppressed) {
     parts.push(t('settings.advancedSettings.notificationsPage.suppressed', '{{count}} skipped by the rate limit')
@@ -345,7 +354,7 @@ onBeforeUnmount(() => {
             :unavailable="unavailable(channel)"
             :saved-secrets="savedSecrets(channel)"
             :saved-headers="savedHeaders(channel)"
-            :status="channel.id ? lastResult(channels?.results[channel.id]) : ''"
+            :status="channel.id ? lastResult(channel, channels?.results[channel.id]) : ''"
             :failed="!!channel.id && channels?.results[channel.id]?.ok === false"
             :testing="!!testing[channelKey(channel)]"
             :disabled="saving"

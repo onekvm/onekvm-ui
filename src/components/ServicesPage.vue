@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type Component }
 import { Box, Clock3, Database, Play, RotateCw, Server, ServerCog, Settings2, Shield, Square, SquareTerminal } from '@/icons'
 import { useMessage } from 'naive-ui'
 
-import { api, extensionTranslation, type ExtensionSummary, type ManagedService } from '@/api/client'
+import { APIError, api, extensionTranslation, type ExtensionSummary, type ManagedService } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { brandPluginIconUrl, namedPluginIcon } from '@/lib/plugin-icons'
 import { extensionHostErrorText, hasExtensionHostErrorPrefix } from '@/lib/extension-host-error'
@@ -88,7 +88,8 @@ async function refresh(showSpinner = false) {
     services.value = await api.getServices()
     error.value = ''
   } catch (reason) {
-    error.value = hasExtensionHostErrorPrefix(reason)
+    const bareStatus = reason instanceof APIError && (!reason.message.trim() || reason.message === `HTTP ${reason.status}`)
+    error.value = bareStatus || hasExtensionHostErrorPrefix(reason)
       ? extensionHostErrorText(reason, t)
       : reason instanceof Error ? reason.message : String(reason)
   } finally {

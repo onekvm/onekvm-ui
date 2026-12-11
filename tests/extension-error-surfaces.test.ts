@@ -11,12 +11,13 @@ interface Element {
   text: string
   children: Element[]
   props: Record<string, unknown>
+  style: Record<string, string>
   querySelector(): null
   scrollTo(): void
 }
 
 function node(tag = 'root', text = ''): Element {
-  return { tag, text, children: [], props: {}, querySelector: () => null, scrollTo() {} }
+  return { tag, text, children: [], props: {}, style: {}, querySelector: () => null, scrollTo() {} }
 }
 
 function find(element: Element, predicate: (element: Element) => boolean): Element | undefined {
@@ -80,10 +81,21 @@ const plugin = { id: 'fixture', name: 'Fixture', version: '1.0', installed: true
 const forbidden = simplified.translation.settings.plugins.operationForbidden
 const requestTooLarge = simplified.translation.settings.plugins.requestTooLarge
 const notices: string[] = []
+class APIError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+const channelDiagnostic = 'token rejected'
+let getChannels: () => Promise<unknown>
+let getServices: () => Promise<unknown>
 const storageRequired = simplified.translation.settings.plugins.installationSpaceRequired
   .replace('{required}', '8192').replace('{available}', '4096')
 let installStatus = 'space'
 const fixture = {
+  APIError,
   components: fixtureComponents,
   card: defineComponent({ setup(_, { slots }) { return () => h('card', [slots.default?.(), slots.footer?.()]) } }),
   details: defineComponent({ props: ['show', 'error'], setup(props) { return () => props.show ? h('details-error', props.error) : null } }),
@@ -99,7 +111,38 @@ const fixture = {
     getNetworkApplyStatus: async () => null,
     getNetworkDNS: async () => ({ automatic: [] }),
     getNetworkInterfaces: async () => [],
+    getServices: () => getServices(),
+    getNotificationChannels: () => getChannels(),
+    getNotificationConfig: async () => ({
+      web_messages: true, sign_in: false, video_signal: false, network: false,
+      channels: [
+        { id: 'plugin', type: 'fixture/channel', name: '', enabled: true, min_level: 'info' },
+        { id: 'webhook', type: 'webhook', name: '', enabled: true, min_level: 'info', settings: { url: 'https://example.com' } },
+      ],
+    }),
+    saveNotificationConfig: async () => { throw new APIError('setting email: must be a string', 400) },
+    testNotificationChannel: async (channel: { type: string }) => {
+      throw new APIError(channel.type === 'webhook' ? 'Webhook timed out' : channelDiagnostic, 502)
+    },
   },
+  notificationList: { entries: ref([]), loading: ref(false), watchList: () => () => {}, clear() {}, remove() {} },
+  notificationTabs: defineComponent({
+    emits: ['update:value'],
+    setup(_, { emit }) {
+      return () => h('button', { onClick: () => emit('update:value', 'channels') }, 'Open channels')
+    },
+  }),
+  notificationChannelCard: defineComponent({
+    props: ['channel', 'status'],
+    emits: ['test'],
+    setup(props, { emit }) {
+      return () => h('div', [
+        h('p', { 'data-channel': props.channel.id }, props.status),
+        h('button', { onClick: () => { props.channel.name = 'Draft' } }, 'Edit ' + props.channel.id),
+        h('button', { onClick: () => emit('test') }, 'Test ' + props.channel.id),
+      ])
+    },
+  }),
   prepareFailure,
   uninstallDialog: ref({ show: true, loading: false, id: 'fixture', name: 'Fixture', deleteData: false }).value,
   cloud: {
@@ -143,7 +186,7 @@ const fixture = {
 }
 
 const mocks: Record<string, string> = {
-  '@/api/client': 'export const api=globalThis.__extensionViewFixture.api, extensionAssetURL=()=>"", extensionTranslation=value=>value, extensionLocalizedText=(_value,_language,fallback)=>fallback; export class APIError extends Error {}',
+  '@/api/client': 'const fixture=globalThis.__extensionViewFixture; export const api=fixture.api, APIError=fixture.APIError, extensionAssetURL=()=>"", extensionTranslation=value=>value, extensionLocalizedText=(_value,_language,fallback)=>fallback',
   '@/i18n/runtime': 'export const currentLanguage={value:"zh"}, t=globalThis.__extensionViewFixture.translate, languageOptions={value:[]}, setLanguage=()=>{}',
   '@/extensions/pluginUi': 'export const ensureExtensionShell=async()=>{}, invokeExtensionShell=globalThis.__extensionViewFixture.install, validateExtensionSettings=()=>null, loadVueExtensionPage=async()=>{ throw Object.assign(new Error("onekvm-extension-host: permission denied"), {status:403}) }',
   '@/extensions/toolboxRuntime': 'export const loadExtensionTool=async()=>({component:globalThis.__extensionViewFixture.tool,dispose(){}})',
@@ -153,12 +196,15 @@ const mocks: Record<string, string> = {
   '@/composables/useOverlayMount': 'export const useOverlayMount=()=>null',
   '@/composables/useUninstallExtension': 'export const uninstallExtension=async()=>true, uninstallDialog=globalThis.__extensionViewFixture.uninstallDialog, settleUninstall=()=>{}',
   '@/composables/useCloudServices': 'export const useCloudServices=()=>globalThis.__extensionViewFixture.cloud',
+  '@/composables/useNotifications': 'export const useNotifications=()=>globalThis.__extensionViewFixture.notificationList',
   '@/composables/useAuth': 'export const useAuth=()=>({auth:{permissions:["settings.view","settings.manage"]}, logout(){}, refresh(){}})',
   '@/composables/useThemeMenu': 'export const useThemeMenu=()=>({themeChoices:{value:[]},selectedThemeChoice:{value:""}})',
   '@/lib/onekvm': 'export const onekvm={}',
   '@/lib/console-frame': 'export const captureConsoleFrame=()=>null,captureConsoleSelectionFrame=()=>null',
   '@/lib/plugin-icons': 'export const pluginIcon=()=>({ url:"", component:null }), brandPluginIconUrl=()=>"", namedPluginIcon=()=>null',
-  'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress=NModal, NSpace=NModal,NIcon=NModal, useMessage=()=>({success(){},error:text=>fixture.notices.push(text)})',
+  'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress=NModal, NSpace=NModal,NIcon=NModal,NTab=NModal,NTabs=fixture.notificationTabs, useMessage=()=>({success(){},error:text=>fixture.notices.push(text)})',
+  './notifications/NotificationChannelCard.vue': 'export default globalThis.__extensionViewFixture.notificationChannelCard',
+  './notifications/NotificationList.vue': 'export default { render: () => null }',
   './CloudProviderCard.vue': 'export default globalThis.__extensionViewFixture.cloudCard',
   './NetworkInterfaceManager.vue': 'export default globalThis.__extensionViewFixture.network',
   './ExtensionDetailsModal.vue': 'export default globalThis.__extensionViewFixture.details',
@@ -180,6 +226,8 @@ const server = await createServer({
       const key = Object.keys(mocks).find(key => key === specifier || (key.startsWith('@/') && specifier === root + 'src/' + key.slice(2)))
       if (key) return '\0extension-fixture:' + key
       if (importer?.endsWith('/AdvancedSettingsPage.vue') && specifier.startsWith('./') && specifier.endsWith('.vue'))
+        return '\0settings-child-fixture'
+      if (importer?.endsWith('/ServicesPage.vue') && specifier.endsWith('ServiceSettingsDrawer.vue'))
         return '\0settings-child-fixture'
       if (specifier === './VideoBitrateControl.vue') return '\0settings-child-fixture'
       if (specifier === '@/lib/marketplace-install-client' || specifier === root + 'src/lib/marketplace-install-client') {
@@ -372,6 +420,67 @@ try {
         windowFixture.dispatchEvent(new Event('onekvm:extensions-changed'))
         await settle()
         checkAlert(root, forbidden)
+      })
+    } finally { Reflect.deleteProperty(globalThis, 'window') }
+  })
+
+  await test('notification channel errors use the shared mapping on load, save, test and delivery', async () => {
+    Object.assign(globalThis, {
+      document: { documentElement: { lang: 'zh-CN' } },
+      window: { setInterval: () => 0, clearInterval() {} },
+    })
+    const messages = simplified.translation.settings.plugins
+    const unknown = messages.operationFailed + messages.operationFailureReason.replace('{reason}', channelDiagnostic)
+    const notificationProps = { catalog: [plugin] }
+    try {
+      getChannels = async () => ({
+        types: [], error: channelDiagnostic,
+        results: { plugin: { ok: false, at_unix_ms: 1, error: 'onekvm-extension-helper: execute action: ' + channelDiagnostic } },
+      })
+      await withView('NotificationSettingsPage', notificationProps, async root => {
+        await interact(root, 'Open channels')
+        assert.ok(find(root, element => element.tag === 'p' && textContent(element).trim() === unknown),
+          'Contribution errors in a successful response are localized')
+        const delivery = find(root, element => element.props['data-channel'] === 'plugin')
+        assert.ok(delivery && textContent(delivery).endsWith(unknown), 'Stored delivery errors are localized')
+
+        await interact(root, 'Test plugin')
+        assert.equal(notices.at(-1), unknown, 'Unprefixed plugin test failure')
+        await interact(root, 'Test webhook')
+        assert.equal(notices.at(-1), 'Webhook timed out', 'Built-in Webhook test keeps its reason')
+        await interact(root, 'Edit plugin')
+        await interact(root, fixture.translate('common.save', 'Save'))
+        assert.equal(notices.at(-1),
+          messages.operationInvalidSettings + messages.validationString.replace('{field}', 'email'),
+          'Plugin channel configuration rejection')
+      })
+      getChannels = async () => { throw new APIError('HTTP 502', 502) }
+      await withView('NotificationSettingsPage', notificationProps, async root => {
+        await interact(root, 'Open channels')
+        assert.ok(find(root, element => element.tag === 'p' &&
+          textContent(element).trim() === messages.operationFailedWithStatus.replace('{status}', '502')),
+          'Failed contribution requests retain their HTTP status')
+      })
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window')
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
+  await test('services refresh displays a localized HTTP status and preserves system details', async () => {
+    let refresh: () => Promise<void>
+    Object.assign(globalThis, { window: {
+      setInterval: (callback: typeof refresh) => { refresh = callback; return 0 },
+      clearInterval() {},
+    } })
+    try {
+      getServices = async () => { throw new APIError('HTTP 500', 500) }
+      await withView('ServicesPage', { extensions: [] }, async root => {
+        checkAlert(root, simplified.translation.settings.plugins.operationFailedWithStatus.replace('{status}', '500'))
+        getServices = async () => { throw new APIError('connect system bus: Connection refused', 500) }
+        await refresh()
+        await settle()
+        checkAlert(root, 'connect system bus: Connection refused')
       })
     } finally { Reflect.deleteProperty(globalThis, 'window') }
   })

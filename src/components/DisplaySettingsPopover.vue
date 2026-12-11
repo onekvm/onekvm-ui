@@ -82,7 +82,11 @@ const videoModeLabel = computed(() => {
   const protocol = { webrtc: 'WebRTC', websocket: 'WebSocket', mjpeg: 'HTTP' }[props.state.videoMode]
   return `${codec} / ${protocol}`
 })
-const { h265WebRTCSupported, h265WebSocketSupported, allCodecOptions } = useVideoCodecSupport(codecTransport)
+const { h265WebRTCSupported, h265WebSocketSupported, codecOptions } = useVideoCodecSupport(
+  codecTransport,
+  () => video.value?.codec ?? props.videoCodec,
+  () => schema.value?.video_codecs ?? [],
+)
 
 watch(() => props.videoResolution, (value) => { resolution.value = value })
 watch(() => props.targetFps, (value) => { fps.value = value })
@@ -109,12 +113,6 @@ const protocolOptions = computed(() => {
 const resolutionOptions = computed(() =>
   videoResolutionOptions(t('screen.auto', 'Automatic')),
 )
-const codecOptions = computed(() => {
-  const supported = schema.value?.video_codecs || []
-  return supported.length
-    ? allCodecOptions.value.filter((option) => supported.includes(option.value))
-    : allCodecOptions.value
-})
 const fpsOptions = computed(() => [
   { label: t('screen.auto', 'Automatic'), value: 0 },
   ...[10, 15, 24, 30, 45, 60, 120].map((value) => ({

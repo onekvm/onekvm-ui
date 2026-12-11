@@ -1007,6 +1007,7 @@ const zh = {
           keyboardLeds: '键盘指示灯',
         },
         displayPage: {
+          showMjpeg: '显示 MJPEG',
           advancedParameters: '高级参数',
           bitrateShortHint: '复杂画面可能短时超过这个上限。',
           outputGroup: '视频输出',

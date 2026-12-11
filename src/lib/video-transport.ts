@@ -1,5 +1,18 @@
 export type EncodedVideoTransport = 'webrtc' | 'websocket'
 export const VIDEO_TRANSPORT_KEY = 'onekvm-video-transport'
+export const SHOW_MJPEG_KEY = 'onekvm-show-mjpeg'
+
+export function visibleVideoCodecOptions<T extends { value: string }>(
+  options: readonly T[],
+  supported: readonly string[],
+  currentCodec: string,
+  showMjpeg: boolean,
+): T[] {
+  return options.filter(({ value }) =>
+    (!supported.length || supported.includes(value)) &&
+    (value !== 'mjpeg' || showMjpeg || currentCodec === 'mjpeg'),
+  )
+}
 
 export function parseVideoTransport(value: string | null | undefined): EncodedVideoTransport {
   return value === 'websocket' ? 'websocket' : 'webrtc'

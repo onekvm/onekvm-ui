@@ -187,7 +187,7 @@ async function load(showSpinner = true) {
     extensions.value = await api.getExtensions()
     emit('catalog', extensions.value)
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : String(error)
+    loadError.value = extensionErrorMessage(error)
   } finally {
     if (showSpinner) loading.value = false
   }
@@ -348,7 +348,7 @@ function extensionErrorMessage(error: unknown) {
 		return insufficientMemoryBudgetMessage(Number(budget[1]), Number(budget[2]), Number(budget[3]), Number(budget[4]))
 	}
   const conflict = raw.match(/\bextension ([a-z0-9][a-z0-9-]{1,62}) conflicts with enabled extension ([a-z0-9][a-z0-9-]{1,62}) on machine ([a-z0-9][a-z0-9-]{1,62})\b/)
-  if (!conflict) return extensionHostErrorText(raw, t, (id) => {
+  if (!conflict) return extensionHostErrorText(error, t, (id) => {
     const status = extensions.value.find((candidate) => candidate.id === id)
     return status ? extensionName(status) : id
   })

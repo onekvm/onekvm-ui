@@ -2,10 +2,12 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { RefreshCw, Save, X } from '@/icons'
 import { useMessage } from 'naive-ui'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 import {
   api,
   extensionLocalizedText,
+  extensionTranslation,
   type ExtensionLayout,
   type ExtensionSettingProperty,
   type ExtensionSettingValue,
@@ -42,6 +44,11 @@ type QualityBudgetSelection = number | 'custom'
 const qualityBudgetCustomEnabled = ref(false)
 const videoQpMode = ref<VideoQpMode>('balanced')
 
+function hostError(reason: unknown) {
+  return extensionHostErrorText(reason, t, id =>
+    id === props.extension.id ? extensionTranslation(props.extension, currentLanguage.value).name : id)
+}
+
 function defaultValue(property: ExtensionSettingProperty): ExtensionSettingValue {
   if (property.default !== undefined) return property.default
   if (property.type === 'boolean') return false
@@ -72,7 +79,7 @@ async function reload() {
     emit('updated', updated)
     syncDraft(updated)
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    error.value = hostError(reason)
   } finally {
     loading.value = false
   }
@@ -92,7 +99,7 @@ async function load() {
     networkInterfaces.value = loadedInterfaces
     syncDraft()
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    error.value = hostError(reason)
   } finally {
     loading.value = false
   }
@@ -306,7 +313,7 @@ async function save() {
     syncDraft(updated)
     message.success(t('settings.success', 'Settings saved'))
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(hostError(reason))
   } finally {
     saving.value = false
   }

@@ -31,8 +31,7 @@ let generation = 0
 let pendingClose: Promise<boolean> | null = null
 let cancelClose: (() => void) | null = null
 function hostError(reason: unknown) {
-  const raw = reason instanceof Error ? reason.message : String(reason)
-  return extensionHostErrorText(raw, t, (id) =>
+  return extensionHostErrorText(reason, t, (id) =>
     id === extension.value.id ? extensionTranslation(extension.value, currentLanguage.value).name : id)
 }
 onErrorCaptured((reason) => {

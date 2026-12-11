@@ -1445,8 +1445,15 @@ export function request<T>(path: string, options: RequestInit = {}): Promise<T> 
   return isExtensionRequest(path) ? queueExtensionRequest(task) : task()
 }
 
-function requestConfig<T>(options: RequestInit = {}): Promise<T> {
-  return request<T>('/api/config', { ...options, signal: AbortSignal.timeout(10_000) })
+async function requestConfig<T>(options: RequestInit = {}): Promise<T> {
+  const signal = AbortSignal.timeout(10_000)
+  try {
+    return await request<T>('/api/config', { ...options, signal })
+  } catch (error) {
+    // Reading the response body can report AbortError for the same timeout.
+    if (signal.aborted) throw signal.reason
+    throw error
+  }
 }
 
 async function requestUnqueued<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -1871,7 +1878,7 @@ export const api = {
     request<AuthUser>(`/api/auth/users/${encodeURIComponent(username)}`, { method: 'PUT', body: JSON.stringify(user) }),
   deleteAuthUser: (username: string) =>
     request<void>(`/api/auth/users/${encodeURIComponent(username)}`, { method: 'DELETE' }),
-  getConfig: () => requestConfig<OneKVMConfig>(),
+  getConfig: () => requestConfig<OneKVMConfig>({ cache: 'no-store' }),
   exportConfig: () => request<{ text: string }>('/api/config/export', { cache: 'no-store' }),
   previewConfigImport: (text: string, webRTCSessionId = '') =>
     request<ConfigImportPreview>('/api/config/import/preview', {

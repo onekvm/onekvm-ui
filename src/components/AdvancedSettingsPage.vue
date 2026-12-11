@@ -4,7 +4,7 @@ import SystemUpdateError from './SystemUpdateError.vue'
 import { useAsyncDialog } from '@/composables/useAsyncDialog'
 import { suspendMjpegStreams } from '@/composables/useMJPEGStream'
 import { useTransport } from '@/composables/useTransport'
-import { saveDisplayConfig } from '@/lib/display-config'
+import { normalizeDisplayVideo, saveDisplayConfig, type CheckDisplayConfig, type DisplayConfigCheck } from '@/lib/display-config'
 import { onekvm } from '@/lib/onekvm'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
 import {
@@ -114,6 +114,7 @@ import CloudProvidersPage from './CloudProvidersPage.vue'
 import AccountDrawer from './AccountDrawer.vue'
 import DNSSettingsForm from './DNSSettingsForm.vue'
 import ActiveRoutesPanel from './ActiveRoutesPanel.vue'
+import DisplayConfigStatus from './DisplayConfigStatus.vue'
 import DisplaySettingsForm from './DisplaySettingsForm.vue'
 import AudioSettingsForm from './AudioSettingsForm.vue'
 import PersonalizationSettingsForm from './PersonalizationSettingsForm.vue'
@@ -252,6 +253,10 @@ const extensionLoading = ref(false)
 const extensionError = ref('')
 const loading = ref(true)
 const saving = ref(false)
+const pendingDisplayCheck = shallowRef<{ status: 'not-applied' | 'unknown'; check: CheckDisplayConfig }>()
+watch(() => config.value?.video, () => {
+  if (!saving.value) pendingDisplayCheck.value = undefined
+}, { deep: true, flush: 'sync' })
 const keyboardShortcutsValid = ref(true)
 const usbSettingsValid = ref(true)
 const audioSettingsValid = shallowRef(true)
@@ -1145,13 +1150,7 @@ async function loadConfigData() {
     loadedConfig.personalization.connection_animation ??= true
     loadedConfig.personalization.toolbar_icons = normalizeToolbarIcons(loadedConfig.personalization.toolbar_icons)
     delete legacyPersonalization.show_device_model
-    loadedConfig.video.mjpeg ??= { frame_detect: false }
-    loadedConfig.video.h26x ??= { gop: 0 }
-    loadedConfig.video.mjpeg.frame_detect ??= false
-    loadedConfig.video.h26x.bitrate_kbps ??= 0
-    loadedConfig.video.h26x.initial_qp ??= 0
-    loadedConfig.video.h26x.min_qp ??= 0
-    loadedConfig.video.h26x.max_qp ??= 0
+    loadedConfig.video = normalizeDisplayVideo(loadedConfig.video)
     networkEditorsValid.value = true
     config.value = loadedConfig
     config.value.audio = normalizeAudioConfig(loadedConfig.audio)
@@ -1531,6 +1530,58 @@ async function usbSaveConfig() {
   return { ...current, usb: { ...config.value!.usb, network_sharing: Boolean(config.value!.usb.network_adapter && current.usb.network_sharing) }, audio: { ...current.audio, ...patch } }
 }
 
+function showDisplayCheck(result: DisplayConfigCheck, check: CheckDisplayConfig) {
+  if (result.config && config.value) config.value.video = result.config.video
+  if (result.status === 'applied') {
+    pendingDisplayCheck.value = undefined
+    message.success(t('settings.success', 'Settings saved'))
+  } else {
+    pendingDisplayCheck.value = { status: result.status, check }
+  }
+}
+
+async function retryDisplayCheck() {
+  if (saving.value || !pendingDisplayCheck.value) return
+  const { check } = pendingDisplayCheck.value
+  saving.value = true
+  try {
+    showDisplayCheck(await check(), check)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function saveDisplay() {
+  if (!config.value || saving.value || !canEditVideo.value) return
+  saving.value = true
+  pendingDisplayCheck.value = undefined
+  try {
+    const result = await saveDisplayConfig(normalizeDisplayVideo(config.value.video), {
+      load: api.getConfig,
+      save: (draft) => api.saveConfig(draft, props.videoSessionId),
+      consoleMode: props.embedded ? consoleState.value.videoMode : undefined,
+      suspendMjpeg: suspendMjpegStreams,
+      reconnect: async () => {
+        try {
+          await onekvm.reconnect()
+        } catch (reason) {
+          message.error(reason instanceof Error ? reason.message : String(reason))
+        }
+      },
+    })
+    if (result.status === 'saved') {
+      savedNetworkSnapshot.value = networkConfigSnapshot(result.config.network)
+      message.success(t('settings.success', 'Settings saved'))
+    } else {
+      showDisplayCheck(result, result.check)
+    }
+  } catch (reason) {
+    message.error(reason instanceof Error ? reason.message : String(reason))
+  } finally {
+    saving.value = false
+  }
+}
+
 async function save() {
   if (!config.value) return
   config.value.personalization.device_name = config.value.personalization.device_name.trim()
@@ -1543,21 +1594,8 @@ async function save() {
   }).show_device_model
   saving.value = true
   try {
-    // Display edits must preserve current settings in other domains. Form
-    // defaults and a stale network draft do not belong in a video save.
-    const saveConfig = (draft: OneKVMConfig) => api.saveConfig(draft, props.videoSessionId)
-    const { config: nextConfig, response } = paneSection.value === 'display'
-      ? await saveDisplayConfig(config.value.video, {
-        load: api.getConfig,
-        save: saveConfig,
-        consoleMode: props.embedded ? consoleState.value.videoMode : undefined,
-        suspendMjpeg: suspendMjpegStreams,
-        reconnect: () => onekvm.reconnect(),
-      })
-      : await (async () => {
-        const draft = paneSection.value === 'usb' ? await usbSaveConfig() : config.value!
-        return { config: draft, response: await saveConfig(draft) }
-      })()
+    const nextConfig = paneSection.value === 'usb' ? await usbSaveConfig() : config.value
+    const response = await api.saveConfig(nextConfig, props.videoSessionId)
 		if (response.network_apply?.pending) {
 			setNetworkApplyStatus(response.network_apply)
 		} else {
@@ -2097,6 +2135,12 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
               :aria-busy="contentLoading"
             >
               <section v-if="paneSection === 'display' && config" class="advanced-settings-section">
+                <DisplayConfigStatus
+                  v-if="pendingDisplayCheck"
+                  :status="pendingDisplayCheck.status"
+                  :busy="saving"
+                  @check="retryDisplayCheck"
+                />
                 <n-alert v-if="!canEditVideo" type="info" :bordered="false">
                   {{ t('settings.advancedSettings.displaySecondary', 'Another connection controls the video settings. They cannot be changed here.') }}
                 </n-alert>
@@ -2110,7 +2154,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                 />
                 <footer class="advanced-settings-actions display-settings-actions">
                   <n-button :disabled="saving" @click="load">{{ t('common.refresh', 'Reload') }}</n-button>
-                  <n-button type="primary" :loading="saving" :disabled="!canEditVideo" @click="save">
+                  <n-button type="primary" :loading="saving" :disabled="!canEditVideo" @click="saveDisplay">
                     <template #icon><Save /></template>
                     {{ t('common.save', 'Save') }}
                   </n-button>

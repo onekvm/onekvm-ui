@@ -1104,6 +1104,7 @@ const zh = {
         },
         notifications: '通知',
         notificationsPage: {
+          loadFailedWithStatus: '无法加载通知设置（HTTP {status}）。',
           record: '记录',
           webMessagesHint: '控制台显示的提示，不发送到渠道。',
           signInHint: '登录成功和失败，包含用户名和来源地址。',

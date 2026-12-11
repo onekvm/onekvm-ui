@@ -1105,6 +1105,7 @@ const en = {
         },
         notifications: 'Notifications',
         notificationsPage: {
+          loadFailedWithStatus: 'Notification settings could not be loaded (HTTP {status}).',
           record: 'Record',
           webMessagesHint: 'Prompts shown in the console. They are not sent to channels.',
           signInHint: 'Successful and failed sign-ins, with the user name and source address.',

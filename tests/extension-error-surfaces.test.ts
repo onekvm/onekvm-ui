@@ -91,6 +91,7 @@ class APIError extends Error {
 const channelDiagnostic = 'token rejected'
 let getChannels: () => Promise<unknown>
 let getServices: () => Promise<unknown>
+let notificationConfigFailure: Error | undefined
 const storageRequired = simplified.translation.settings.plugins.installationSpaceRequired
   .replace('{required}', '8192').replace('{available}', '4096')
 let installStatus = 'space'
@@ -113,13 +114,16 @@ const fixture = {
     getNetworkInterfaces: async () => [],
     getServices: () => getServices(),
     getNotificationChannels: () => getChannels(),
-    getNotificationConfig: async () => ({
-      web_messages: true, sign_in: false, video_signal: false, network: false,
-      channels: [
-        { id: 'plugin', type: 'fixture/channel', name: '', enabled: true, min_level: 'info' },
-        { id: 'webhook', type: 'webhook', name: '', enabled: true, min_level: 'info', settings: { url: 'https://example.com' } },
-      ],
-    }),
+    getNotificationConfig: async () => {
+      if (notificationConfigFailure) throw notificationConfigFailure
+      return {
+        web_messages: true, sign_in: false, video_signal: false, network: false,
+        channels: [
+          { id: 'plugin', type: 'fixture/channel', name: '', enabled: true, min_level: 'info' },
+          { id: 'webhook', type: 'webhook', name: '', enabled: true, min_level: 'info', settings: { url: 'https://example.com' } },
+        ],
+      }
+    },
     saveNotificationConfig: async () => { throw new APIError('setting email: must be a string', 400) },
     testNotificationChannel: async (channel: { type: string }) => {
       throw new APIError(channel.type === 'webhook' ? 'Webhook timed out' : channelDiagnostic, 502)
@@ -483,6 +487,27 @@ try {
         checkAlert(root, 'connect system bus: Connection refused')
       })
     } finally { Reflect.deleteProperty(globalThis, 'window') }
+  })
+
+  await test('notification settings show a localized alert when configuration loading returns only HTTP status', async () => {
+    Object.assign(globalThis, { window: { setInterval: () => 0, clearInterval() {} } })
+    getChannels = async () => ({ types: [], results: {} })
+    const reason = 'notification configuration is unavailable'
+    try {
+      for (const [error, expected] of [
+        [new APIError('HTTP 500', 500), '无法加载通知设置（HTTP 500）。'],
+        [new APIError(reason, 500), reason],
+      ] as const) {
+        notificationConfigFailure = error
+        await withView('NotificationSettingsPage', {}, async root => {
+          await interact(root, 'Open channels')
+          checkAlert(root, expected)
+        })
+      }
+    } finally {
+      notificationConfigFailure = undefined
+      Reflect.deleteProperty(globalThis, 'window')
+    }
   })
 } finally {
   await server.close()

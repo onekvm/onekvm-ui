@@ -17,7 +17,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useNotifications } from '@/composables/useNotifications'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { Plus, RefreshCw, Save, Trash2 } from '@/icons'
-import { extensionHostErrorText } from '@/lib/extension-host-error'
+import { bareHttpErrorStatus, extensionHostErrorText } from '@/lib/extension-host-error'
 import {
   MAX_CHANNELS,
   WEBHOOK_CHANNEL,
@@ -213,7 +213,10 @@ async function load() {
   try {
     apply(await api.getNotificationConfig())
   } catch (reason) {
-    error.value = errorText(reason)
+    const status = bareHttpErrorStatus(reason)
+    error.value = status
+      ? t('settings.advancedSettings.notificationsPage.loadFailedWithStatus', 'Notification settings could not be loaded (HTTP {status}).').replace('{status}', status)
+      : errorText(reason)
   } finally {
     loading.value = false
   }

@@ -1104,6 +1104,7 @@ const zh_tw = {
         },
         notifications: '通知',
         notificationsPage: {
+          loadFailedWithStatus: '無法載入通知設定（HTTP {status}）。',
           record: '記錄',
           webMessagesHint: '主控台顯示的提示，不傳送到管道。',
           signInHint: '登入成功與失敗，包含使用者名稱和來源位址。',

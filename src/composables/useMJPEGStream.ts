@@ -1,6 +1,13 @@
-import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, shallowRef, watch, type Ref } from 'vue'
 
-import { createMjpegMultipartParser } from "../lib/mjpeg-multipart"
+import { createMjpegMultipartParser } from '@/lib/mjpeg-multipart'
+
+const streamSuspensions = shallowRef(0)
+
+export function suspendMjpegStreams() {
+  streamSuspensions.value++
+  return () => { streamSuspensions.value-- }
+}
 
 interface MJPEGStreamCallbacks {
   frame: (source: CanvasImageSource, width: number, height: number) => void
@@ -119,7 +126,7 @@ export function useMJPEGStream(
 
     while (!signal.aborted) {
       const { done, value } = await reader.read()
-      if (done) throw new Error(`MJPEG stream closed`)
+      if (done) throw new Error('MJPEG stream closed')
       parse(value)
     }
   }
@@ -134,7 +141,7 @@ export function useMJPEGStream(
     lastFrame = 0
     callbacks.fps(0)
     callbacks.bitrate(0)
-    if (!mounted || !enabled.value) return
+    if (!mounted || !enabled.value || streamSuspensions.value) return
     const active = new AbortController()
     controller = active
     void readStream(active.signal).catch((error: unknown) => {
@@ -162,6 +169,10 @@ export function useMJPEGStream(
   }
 
   watch([enabled, streamURL], start, { flush: 'post' })
+  watch(() => streamSuspensions.value > 0, (suspended) => {
+    if (suspended) stop()
+    else start()
+  }, { flush: 'sync' })
   onMounted(() => {
     mounted = true
     sampleTimer = window.setInterval(sample, 1_000)

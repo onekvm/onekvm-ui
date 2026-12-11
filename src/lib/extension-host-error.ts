@@ -1,4 +1,8 @@
 const COMMAND_NAME = String.raw`(?:/usr/(?:s?bin)/)?(?:opkg|modprobe|depmod)`
+const HOST_TOKEN = String.raw`[^\r\n]+?(?=:[ \t]|:$)`
+const HOST_PATH = `/(?:data|etc|mnt|run|tmp|usr|var)/${HOST_TOKEN}`
+const RUNTIME_ENTRY = String.raw`[^\r\n]+?(?=: (?:unsafe runtime image ownership or permissions|runtime image entries may not carry extended attributes))`
+const RUNTIME_OPEN_PREFIX = new RegExp(`^open ${HOST_TOKEN}:\\s*`)
 const HOST_PREFIX = new RegExp(`^(?:(?:${[
   // CLI, Core transport and package jobs.
   'onekvm-extension(?:-host|-helper|-manager)?',
@@ -39,8 +43,60 @@ const HOST_PREFIX = new RegExp(`^(?:(?:${[
   'stop extension(?: service| runtime)? before removal',
   'Installation failed',
   COMMAND_NAME,
-  `${COMMAND_NAME} failed with -?\\d+`,
+  // Catalog, persisted state and system plugin registration.
+  `(?:read manifest|inspect manifest for) ${HOST_TOKEN}`,
+  'decode manifest',
+  'invalid (?:legacy )?state for [\\w-]+',
+  'read system plugin registrations',
+  `(?:read|decode) system plugin registration ${HOST_TOKEN}`,
+  'invalid machine extension_memory_budget',
+  // Archive checks, package feeds and their signing keys.
+  'read control',
+  `read ar member ${HOST_TOKEN}`,
+  '(?:open|finish) IPKS archive',
+  '(?:decode|stage) IPKS manifest',
+  'stage IPKS signature',
+  'verify IPKS publisher signature',
+  'resume extension [\\w-]+',
+  '(?:signed feed update|distribution feed refresh) failed',
+  'package feed update suppressed after recent failure',
+  'reject package feed',
+  `record refresh of feed index ${HOST_TOKEN}`,
+  'read feed (?:indexes|mirrors)',
+  '(?:stage|inspect|import) source public key',
+  '(?:copy image|prepare runtime) opkg keyring',
+  'prepare public key inspection',
+  '(?:create|switch|sync) feed symlink',
+  'load (?:network )?kernel module [\\w.-]+',
+  'cannot read network policy',
+  // Staging directories, storage, runtime accounts and images.
+  `(?:prepare|inspect|secure) extension upload directory ${HOST_PATH}`,
+  '(?:create|discard) extension upload',
+  'read (?:userdata write policy|installed extensions|passwd|group)',
+  'lock (?:userdata for writing|userdata leases|extension manager|extension accounts)',
+  '(?:connect to )?userdata write service',
+  '(?:sync|remount) userdata',
+  'active userdata writer',
+  `set owner of ${HOST_PATH}`,
+  '(?:chown|chmod) opkg config dir',
+  '(?:create|chmod) opkg feed config',
+  '(?:read|create) extension account registry',
+  'open extension account lock',
+  `inspect extension directory ${HOST_PATH}`,
+  '(?:/usr/s?bin/)?(?:useradd|groupadd|mount)',
+  `runtime image [\\w-]+/${HOST_TOKEN}(?:: (?:open ${HOST_TOKEN}|${RUNTIME_ENTRY}))?`,
+  '(?:create|check|read) runtime image authorization',
+  'remove runtime image authorizations',
+  '(?:read|hash|unmount) runtime image',
+  'read installed manifest',
+  'read (?:extension-release|system os-release)',
+  '(?:check runtime directory|isolate image validation|mount read-only SquashFS)',
+  `(?:read|remove|enable|disable|unlink|migrate|open|create|check) ${HOST_PATH}`,
+  `estimate rollback space for ${HOST_TOKEN}`,
+  'inspect extension transactions',
+  'recover [\\w-]+',
 ].join('|')}):\\s*)+`)
+const HOST_FOLLOWUP = /; (?:userdata|restore read-only mount|previous policy unreadable|restore feed configuration):\s*/g
 const RUNTIME_JOURNAL_SUFFIX = /; see journal for onekvm-extension-image@[^\s]+\.service$/
 const HOST_STATUS = new RegExp(`^(?:${[
   'Ping|Ensure|Remove|RemoveAll|Restart|Exec|RunController|ExecCapture',
@@ -48,7 +104,7 @@ const HOST_STATUS = new RegExp(`^(?:${[
   'sd-bus (?:host|helper)|query systemd unit',
   'systemd [\\w-]+ [^\\s]+',
 ].join('|')}) failed \\((-?\\d+)\\)$`)
-const COMMAND_STATUS = new RegExp(`^${COMMAND_NAME} failed with (-?\\d+)$`)
+const COMMAND_STATUS = new RegExp(`^${COMMAND_NAME} failed with (-?\\d+)(?::\\s*(.*))?$`)
 const JOB_WITHOUT_RESULT = /^onekvm-extension-job@[a-f0-9]{32}\.service ended without a result \([^()]+\); see its journal$/
 const JOB_FAILED = /^onekvm-extension-job@[a-f0-9]{32}\.service failed$/
 const LOCALIZED_ERROR = 'localized-error: '
@@ -78,10 +134,17 @@ export function extensionHostErrorText(
 ): string {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
-  const lines = raw.split(/\r?\n/).map(line => line.trim().replace(HOST_PREFIX, '').replace(RUNTIME_JOURNAL_SUFFIX, '')).filter(Boolean)
+  const lines = raw.split(/\r?\n/).map(line => {
+    const text = line.trim().replace(HOST_PREFIX, '').replace(RUNTIME_JOURNAL_SUFFIX, '')
+    return HOST_PREFIX.test(line.trim()) && !COMMAND_STATUS.test(text)
+      ? text.split(HOST_FOLLOWUP).map(reason => reason.replace(HOST_PREFIX, '')).join(' · ')
+      : text
+  }).filter(Boolean)
   const t = (key: string, fallback: string) => translate('settings.plugins.' + key, fallback)
   const withDetail = (summary: string, detail: string) =>
     fill(t('operationFailureDetails', '{summary} {detail}'), { summary, detail })
+  const withReason = (summary: string, reason: string) =>
+    withDetail(summary, fill(t('operationFailureReason', 'Reason: {reason}'), { reason }))
 
   for (const text of lines) {
     if (text.startsWith(LOCALIZED_ERROR)) {
@@ -100,6 +163,11 @@ export function extensionHostErrorText(
     return t('requestTooLarge', 'The request is too large. Reduce the amount of data or choose a smaller file and try again.')
 
   for (const text of lines) {
+    const command = text.match(COMMAND_STATUS)
+    if (command) {
+      const summary = fill(t('operationFailedWithCode', 'The plugin could not complete the operation (error {code}).'), { code: command[1] })
+      return command[2] ? withReason(summary, command[2]) : summary
+    }
     const space = text.match(/extension installation requires (\d+) free bytes on \S+ \(available: (\d+)\)/)
     if (space) return fill(t('installationSpaceRequired', 'There is not enough free storage to install the plugin. Free up space and try again. Required: {required} bytes. Available: {available} bytes.'), {
       required: space[1], available: space[2],
@@ -113,7 +181,7 @@ export function extensionHostErrorText(
     if (transient) {
       return fill(t('startRejected', 'The plugin could not be started. The system rejected the service setup (error {code}).'), { code: transient[1] })
     }
-    const hostStatus = text.match(HOST_STATUS) ?? text.match(COMMAND_STATUS)
+    const hostStatus = text.match(HOST_STATUS)
     if (hostStatus) {
       return fill(t('operationFailedWithCode', 'The plugin could not complete the operation (error {code}).'), { code: hostStatus[1] })
     }
@@ -121,6 +189,20 @@ export function extensionHostErrorText(
       return t('operationResultUnavailable', 'The result of the plugin operation is unavailable.')
     if (JOB_FAILED.test(text))
       return t('operationFailed', 'The plugin could not complete the operation.')
+    if (/^(?:unfinished|unresolved) extension transaction: /.test(text))
+      return t('previousOperationIncomplete', 'A previous plugin operation is still incomplete.')
+    if (text.startsWith('extension directory is not a directory: '))
+      return t('runtimeDirectoryInvalid', 'A directory used by the plugin is invalid.')
+    const authorization = text.match(/^runtime image has no publisher authorization:\s*(.+)$/)
+    if (authorization) {
+      const summary = t('runtimeImageAuthorizationUnavailable', 'The publisher authorization for the plugin image is unavailable.')
+      return withReason(summary, authorization[1].replace(RUNTIME_OPEN_PREFIX, '').replace(HOST_PREFIX, ''))
+    }
+    const dependency = text.match(/^bundled dependency ([\w.+-]+):\s*(.+)$/)
+    if (dependency) {
+      const summary = fill(t('bundledDependencyFailed', 'The bundled package {name} could not be used.'), { name: dependency[1] })
+      return withReason(summary, dependency[2].replace(HOST_PREFIX, ''))
+    }
     const exited = text.match(/^extension ([a-z0-9][a-z0-9-]{1,62}) exited during startup$/)
     if (exited) {
       return fill(t('exitedDuringStartup', '{name} exited immediately after starting and is not running.'), { name: pluginName(exited[1]) })
@@ -136,7 +218,7 @@ export function extensionHostErrorText(
   const generic = t('operationFailed', 'The plugin could not complete the operation.')
   const reason = lines.filter(line => line !== LOCALIZED_ERROR.trim() && !HTTP_STATUS.test(line)).at(-1)
     ?.replace(ERROR_CODE_PREFIX, '')
-  if (reason) return withDetail(generic, fill(t('operationFailureReason', 'Reason: {reason}'), { reason }))
+  if (reason) return withReason(generic, reason)
   const code = lines.at(-1)?.match(HTTP_STATUS)?.[1] ??
     (typeof status === 'number' && HTTP_STATUS.test(`HTTP ${status}`) ? String(status) : undefined)
   return code

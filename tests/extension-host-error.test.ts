@@ -62,7 +62,43 @@ test('Core and host wrappers are stripped only at the start of an error line', (
     'decode dynamic extension directories: ',
     'stop onekvm-extension-fixture@helper.service: ',
     'onekvm-extension-fixture@helper.service: ',
-    'opkg failed with 1: ',
+    'read manifest /data/apps/x/2:1.0/manifest.json: ',
+    'inspect manifest for x/1.0: ',
+    'decode manifest: ',
+    'invalid state for x: ',
+    'invalid legacy state for x: ',
+    'read system plugin registrations: ',
+    'decode system plugin registration a.json: ',
+    'invalid machine extension_memory_budget: ',
+    'read control: ',
+    'read ar member control.tar.gz: ',
+    'open IPKS archive: ',
+    'verify IPKS publisher signature: ',
+    'signed feed update failed: ',
+    'reject package feed: ',
+    'record refresh of feed index testing: ',
+    'enable /data/pkg-state/opkg/feeds/testing: ',
+    'inspect source public key: ',
+    'switch feed symlink: ',
+    'load network kernel module wireguard: ',
+    'cannot read network policy: ',
+    'read userdata write policy: ',
+    'lock userdata for writing: ',
+    'chown opkg config dir: ',
+    'create extension account registry: ',
+    'useradd: ',
+    'inspect extension directory /run/onekvm/extensions/x: ',
+    'runtime image x/2:1.0: ',
+    'runtime image x/1.0: open data: ',
+    'create runtime image authorization: ',
+    'mount read-only SquashFS: ',
+    'estimate rollback space for x: ',
+    'recover x: ',
+    'prepare extension upload directory /var/tmp/onekvm/uploads: ',
+    'inspect extension upload directory /var/tmp/onekvm/uploads: ',
+    'secure extension upload directory /var/tmp/onekvm/uploads: ',
+    'create extension upload: ',
+    'discard extension upload: ',
   ]) {
     assert.equal(hasExtensionHostErrorPrefix(new Error(prefix + reason)), true, prefix)
     assert.equal(
@@ -90,6 +126,14 @@ test('Core and host wrappers are stripped only at the start of an error line', (
   assert.equal(
     extensionHostErrorText('onekvm-extension-host: installed extension failed validation: runtime images require a publisher-signed IPKS or a signed feed', fallback),
     'This plugin needs a signed package. Choose a publisher-signed IPKS or install from a signed source.',
+  )
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-host: runtime image x/1.0: usr/bin/app: unsafe runtime image ownership or permissions', fallback),
+    'The plugin could not complete the operation. Reason: unsafe runtime image ownership or permissions',
+  )
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-host: signed feed update failed: origin timed out; restore feed configuration: switch feed symlink: I/O error', fallback),
+    'The plugin could not complete the operation. Reason: origin timed out · I/O error',
   )
 })
 
@@ -165,6 +209,23 @@ for (const [language, dictionary] of [['en', english], ['zh-CN', simplified], ['
       assert.equal(render('onekvm-extension-host: ' + operation + ' failed (-5)'), expected, operation)
     }
     assert.equal(render('/usr/sbin/modprobe failed with -5'), expected)
+    const output = 'Collected errors: No space left on device'
+    assert.equal(
+      render(response('onekvm-extension-host: signed feed update failed: opkg failed with -5: ' + output, 500)),
+      join(expected, format(messages.operationFailureReason, { reason: output })),
+    )
+    assert.equal(render('/usr/bin/opkg failed with -5:'), expected)
+    assert.equal(render('unfinished extension transaction: fixture'), messages.previousOperationIncomplete)
+    assert.equal(render('unresolved extension transaction: /data/pkg-state/txn/fixture'), messages.previousOperationIncomplete)
+    assert.equal(render('extension directory is not a directory: /data/onekvm/app-data/fixture'), messages.runtimeDirectoryInvalid)
+    assert.equal(
+      render('runtime image has no publisher authorization: open ticket: I/O error'),
+      join(messages.runtimeImageAuthorizationUnavailable, format(messages.operationFailureReason, { reason: 'I/O error' })),
+    )
+    assert.equal(
+      render('bundled dependency libfoo: read control: invalid checksum'),
+      join(format(messages.bundledDependencyFailed, { name: 'libfoo' }), format(messages.operationFailureReason, { reason: 'invalid checksum' })),
+    )
     const unit = 'onekvm-extension-job@' + 'a'.repeat(32) + '.service'
     assert.equal(render(unit + ' ended without a result (failed); see its journal'), messages.operationResultUnavailable)
     assert.equal(render(unit + ' failed'), messages.operationFailed)

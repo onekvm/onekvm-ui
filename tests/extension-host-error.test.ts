@@ -40,6 +40,7 @@ for (const [language, dictionary] of [['en', english], ['zh-CN', simplified], ['
   const render = (reason: unknown) => extensionHostErrorText(reason, translate)
   const format = (message: string, values: Record<string, string>) =>
     message.replace(/\{(\w+)\}/g, (_, key) => values[key])
+  const join = (summary: string, detail: string) => language === 'en' ? summary + ' ' + detail : summary + detail
 
   test(`${language} shows actionable permission, storage, size and configuration failures`, () => {
     assert.equal(render(response('permission denied', 403)), messages.operationForbidden)
@@ -61,7 +62,7 @@ for (const [language, dictionary] of [['en', english], ['zh-CN', simplified], ['
       ['invalid legacy settings for frp: setting port: must be at most 65535', format(messages.validationUpperLimit, { field: 'port', limit: '65535' })],
       ['setting port: must be an integer', format(messages.validationInteger, { field: 'port' })],
     ]) {
-      assert.equal(render('onekvm-extension-host: ' + reason), messages.operationInvalidSettings + ' ' + detail)
+      assert.equal(render('onekvm-extension-host: ' + reason), join(messages.operationInvalidSettings, detail))
     }
   })
 
@@ -74,7 +75,23 @@ for (const [language, dictionary] of [['en', english], ['zh-CN', simplified], ['
     const reason = 'storage mount returned error 5'
     assert.equal(
       render('onekvm-extension-host: onekvm-extension: ' + reason),
-      messages.operationFailed + ' ' + format(messages.operationFailureReason, { reason }),
+      join(messages.operationFailed, format(messages.operationFailureReason, { reason })),
+    )
+    assert.equal(
+      render('onekvm-extension-host: extension-error: brand-new-code'),
+      join(messages.operationFailed, format(messages.operationFailureReason, { reason: 'brand-new-code' })),
+    )
+  })
+
+  test(`${language} introduces a bare status and preserves a concrete error detail`, () => {
+    const expected = format(messages.operationFailedWithStatus, { status: '500' })
+    for (const failure of ['HTTP 500', 'onekvm-extension-host: HTTP 500', response('', 500)]) {
+      assert.equal(render(failure), expected)
+    }
+    const reason = 'storage mount returned error 5'
+    assert.equal(
+      render(response(reason + '\nHTTP 500', 500)),
+      join(messages.operationFailed, format(messages.operationFailureReason, { reason })),
     )
   })
 }

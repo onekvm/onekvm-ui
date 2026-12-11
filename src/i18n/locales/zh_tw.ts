@@ -2072,6 +2072,8 @@ const zh_tw = {
         systemPlugin: '系統',
         activationConflict: '無法啟用 {extension}，因為 {conflict} 已啟用；這兩個外掛程式在目前機型上互斥。',
         operationFailed: '外掛程式未能完成操作。',
+        operationFailedWithStatus: '外掛程式未能完成操作（HTTP {status}）。',
+        operationFailureDetails: '{summary}{detail}',
         operationFailureReason: '原因：{reason}',
         requestTooLarge: '請求過大。減少提交的資料量，或選擇較小的檔案後重試。',
         operationForbidden: '目前的帳號無權執行此外掛程式操作。請使用有權限的帳號，或聯絡管理員。',

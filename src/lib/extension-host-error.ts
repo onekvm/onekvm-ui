@@ -1,7 +1,13 @@
-const HOST_PREFIX = /^(?:(?:onekvm-extension-host|onekvm-extension):\s*)+/
+const HOST_PREFIX = /^(?:(?:onekvm-extension-host|onekvm-extension|extension host):\s*)+/
 const LOCALIZED_ERROR = 'localized-error: '
+const ERROR_CODE_PREFIX = /^extension-error:\s*/
+const HTTP_STATUS = /^HTTP ([1-5]\d{2})$/i
 
 type Translate = (path: string, fallback: string) => string
+
+export function hasExtensionHostErrorPrefix(error: unknown) {
+  return error instanceof Error && error.message.split(/\r?\n/).some(line => HOST_PREFIX.test(line.trim()))
+}
 
 export function extensionHostErrorText(
   error: unknown,
@@ -12,6 +18,8 @@ export function extensionHostErrorText(
   const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
   const lines = raw.split(/\r?\n/).map(line => line.trim().replace(HOST_PREFIX, '')).filter(Boolean)
   const t = (key: string, fallback: string) => translate('settings.plugins.' + key, fallback)
+  const withDetail = (summary: string, detail: string) =>
+    fill(t('operationFailureDetails', '{summary} {detail}'), { summary, detail })
 
   for (const text of lines) {
     if (text.startsWith(LOCALIZED_ERROR)) {
@@ -51,13 +59,19 @@ export function extensionHostErrorText(
     const validation = validationReason(text, t)
     if (validation !== undefined) {
       const summary = t('operationInvalidSettings', 'The plugin settings are invalid. Check the settings and save again.')
-      return validation ? summary + ' ' + validation : summary
+      return validation ? withDetail(summary, validation) : summary
     }
   }
 
   const generic = t('operationFailed', 'The plugin could not complete the operation.')
-  const reason = lines.filter(line => line !== LOCALIZED_ERROR.trim()).at(-1)
-  return reason ? generic + ' ' + fill(t('operationFailureReason', 'Reason: {reason}'), { reason }) : generic
+  const reason = lines.filter(line => line !== LOCALIZED_ERROR.trim() && !HTTP_STATUS.test(line)).at(-1)
+    ?.replace(ERROR_CODE_PREFIX, '')
+  if (reason) return withDetail(generic, fill(t('operationFailureReason', 'Reason: {reason}'), { reason }))
+  const code = lines.at(-1)?.match(HTTP_STATUS)?.[1] ??
+    (typeof status === 'number' && HTTP_STATUS.test(`HTTP ${status}`) ? String(status) : undefined)
+  return code
+    ? fill(t('operationFailedWithStatus', 'The plugin could not complete the operation (HTTP {status}).'), { status: code })
+    : generic
 }
 
 function validationReason(text: string, t: Translate): string | undefined {

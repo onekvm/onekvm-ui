@@ -1,16 +1,6 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 
-const headerSeparator = Uint8Array.of(13, 10, 13, 10)
-
-function indexOfBytes(buffer: Uint8Array, needle: Uint8Array, from: number, to: number) {
-  outer: for (let offset = from; offset <= to - needle.length; offset += 1) {
-    for (let index = 0; index < needle.length; index += 1) {
-      if (buffer[offset + index] !== needle[index]) continue outer
-    }
-    return offset
-  }
-  return -1
-}
+import { createMjpegMultipartParser } from "../lib/mjpeg-multipart"
 
 interface MJPEGStreamCallbacks {
   frame: (source: CanvasImageSource, width: number, height: number) => void
@@ -125,56 +115,12 @@ export function useMJPEGStream(
       throw new Error(`MJPEG stream returned HTTP ${response.status}`)
     }
     const reader = response.body.getReader()
-    const decoder = new TextDecoder('ascii')
-    const maxFrameSize = 4 * 1024 * 1024
-    // Reuse one receive buffer. The old implementation concatenated and
-    // sliced the complete pending stream for every TCP chunk, producing
-    // hundreds of MB/s of short-lived allocations at 1080p60 and periodic GC
-    // stalls even when network throughput was only 10-20 Mbps.
-    const buffer = new Uint8Array(maxFrameSize + 64 * 1024)
-    let start = 0
-    let end = 0
+    const parse = createMjpegMultipartParser(acceptFrame)
 
     while (!signal.aborted) {
       const { done, value } = await reader.read()
-      if (done) throw new Error('MJPEG stream closed')
-      if (value.byteLength > buffer.length - (end - start)) {
-        throw new Error('MJPEG receive buffer overflow')
-      }
-      if (end + value.byteLength > buffer.length) {
-        buffer.copyWithin(0, start, end)
-        end -= start
-        start = 0
-      }
-      buffer.set(value, end)
-      end += value.byteLength
-
-      for (;;) {
-        const headerEnd = indexOfBytes(buffer, headerSeparator, start, end)
-        if (headerEnd < 0) {
-          if (end - start > 16 * 1024) throw new Error('Invalid MJPEG multipart header')
-          break
-        }
-        const header = decoder.decode(buffer.subarray(start, headerEnd))
-        const lengthMatch = /content-length:\s*(\d+)/i.exec(header)
-        if (!lengthMatch) throw new Error('MJPEG frame has no Content-Length')
-        const length = Number(lengthMatch[1])
-        if (!Number.isSafeInteger(length) || length <= 0 || length > maxFrameSize) {
-          throw new Error(`Invalid MJPEG frame length ${length}`)
-        }
-        const payloadStart = headerEnd + headerSeparator.length
-        const payloadEnd = payloadStart + length
-        if (end < payloadEnd) break
-        acceptFrame(buffer.slice(payloadStart, payloadEnd))
-        let next = payloadEnd
-        if (next + 1 < end && buffer[next] === 13 && buffer[next + 1] === 10) next += 2
-        start = next
-        if (start === end) {
-          start = 0
-          end = 0
-          break
-        }
-      }
+      if (done) throw new Error(`MJPEG stream closed`)
+      parse(value)
     }
   }
 

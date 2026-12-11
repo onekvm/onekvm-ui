@@ -187,7 +187,7 @@ async function load(showSpinner = true) {
     extensions.value = await api.getExtensions()
     emit('catalog', extensions.value)
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : String(error)
+    loadError.value = extensionErrorMessage(error)
   } finally {
     if (showSpinner) loading.value = false
   }
@@ -343,17 +343,15 @@ function extensionDescription(status: ExtensionSummary) {
 
 function extensionErrorMessage(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error)
-  const explained = extensionHostErrorText(raw, t, (id) => {
-    const status = extensions.value.find((candidate) => candidate.id === id)
-    return status ? extensionName(status) : id
-  })
-  if (explained !== raw) return explained
 	const budget = raw.match(/memory budget is insufficient: required=(\d+) available=(\d+) used=(\d+) total=(\d+)/)
 	if (budget) {
 		return insufficientMemoryBudgetMessage(Number(budget[1]), Number(budget[2]), Number(budget[3]), Number(budget[4]))
 	}
   const conflict = raw.match(/\bextension ([a-z0-9][a-z0-9-]{1,62}) conflicts with enabled extension ([a-z0-9][a-z0-9-]{1,62}) on machine ([a-z0-9][a-z0-9-]{1,62})\b/)
-  if (!conflict) return raw
+  if (!conflict) return extensionHostErrorText(error, t, (id) => {
+    const status = extensions.value.find((candidate) => candidate.id === id)
+    return status ? extensionName(status) : id
+  })
 
   const name = (id: string) => {
     const status = extensions.value.find((candidate) => candidate.id === id)
@@ -595,7 +593,7 @@ watch([() => props.focus, extensions], ([focus]) => {
           </div>
 
           <div v-if="status.error" class="extension-error">
-            <n-alert type="error" :show-icon="false">{{ status.error }}</n-alert>
+            <n-alert type="error" :show-icon="false">{{ extensionErrorMessage(status.error) }}</n-alert>
           </div>
         </li>
       </ul>

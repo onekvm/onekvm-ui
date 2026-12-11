@@ -7,6 +7,7 @@ import { currentLanguage, t } from '@/i18n/runtime'
 import type { CloudServiceEntry } from '@/lib/cloud-services'
 import type { CloudInstallProgress } from '@/composables/useCloudServices'
 import { pluginIcon } from '@/lib/plugin-icons'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 const props = withDefaults(defineProps<{
   service: CloudServiceEntry
@@ -82,7 +83,7 @@ const statusType = computed<'default' | 'error' | 'info' | 'success' | 'warning'
     </header>
 
     <p class="cloud-service-description">{{ description }}</p>
-    <n-alert v-if="service.error" type="error" :show-icon="false">{{ service.error }}</n-alert>
+    <n-alert v-if="service.error" type="error" :show-icon="false">{{ extensionHostErrorText(service.error, t, id => id === service.id ? name : id) }}</n-alert>
 
     <div v-if="operation === 'install'" class="cloud-service-progress">
       <n-progress

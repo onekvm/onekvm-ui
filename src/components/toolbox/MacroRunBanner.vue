@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { NButton, useMessage, useThemeVars } from 'naive-ui'
 import { api } from '@/api/client'
 import { t } from '@/i18n/runtime'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import type { HIDRecordingActivity } from '@/extensions/toolboxRuntime'
 const props = defineProps<{ owner: string | null | undefined; recording?: HIDRecordingActivity | null }>()
@@ -52,7 +53,7 @@ async function stop() {
   if (!props.owner) { props.recording?.stop(); return }
   pending.value = true
   try { await api.invokeExtension(props.owner, 'stop_run', {}) }
-  catch (error) { message.error(error instanceof Error ? error.message : String(error)) }
+  catch (error) { message.error(extensionHostErrorText(error, t)) }
   finally { pending.value = false }
 }
 </script>

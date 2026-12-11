@@ -77,6 +77,7 @@ import { hasPermission } from '@/build'
 import { useAuth } from '@/composables/useAuth'
 import { currentLanguage, languageOptions, setLanguage, t } from '@/i18n/runtime'
 import { normalizeConsoleSubtitleParts } from '@/lib/console-title'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { normalizeToolbarIcons } from '@/lib/toolbar-icons'
 import { audioConfigPatch, normalizeAudioConfig, type AudioConfig } from '@/lib/audio-settings'
 import { machineDisplayName, machineIssueURL } from '@/lib/machine'
@@ -1195,7 +1196,7 @@ async function loadExtensionsData() {
   try {
     updateExtensions(await api.getExtensions())
   } catch (reason) {
-    extensionError.value = reason instanceof Error ? reason.message : String(reason)
+    extensionError.value = extensionHostErrorText(reason, t)
     extensionsLoaded.value = true
   } finally {
     extensionsLoading.value = false
@@ -1241,7 +1242,7 @@ function ensureSectionData(value: Section) {
 function onExtensionsChanged() {
   if (!extensionsLoaded.value || !sectionNeedsExtensions(paneSection.value)) return
   void api.getExtensions().then(updateExtensions).catch((reason) => {
-    extensionError.value = reason instanceof Error ? reason.message : String(reason)
+    extensionError.value = extensionHostErrorText(reason, t)
   })
 }
 
@@ -1365,7 +1366,8 @@ async function loadExtensionDetail(summary: ExtensionSummary | null, force = fal
     if (sequence === extensionLoadSequence) updateExtensionDetail(detail)
   } catch (reason) {
     if (sequence === extensionLoadSequence) {
-      extensionError.value = reason instanceof Error ? reason.message : String(reason)
+      extensionError.value = extensionHostErrorText(reason, t, id =>
+        id === summary.id ? extensionTranslation(summary, currentLanguage.value).name : id)
     }
   } finally {
     if (sequence === extensionLoadSequence) extensionLoading.value = false
@@ -1486,7 +1488,7 @@ async function installNetworkEnvironment(id: NetworkEnvironmentId, done: (close:
     environmentInstallerOpen.value = true
     close = true
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t))
   } finally {
     done(close)
   }

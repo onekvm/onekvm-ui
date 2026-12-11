@@ -8,6 +8,7 @@ import { api, type ExtensionSummary } from '@/api/client'
 import { useCloudServices } from '@/composables/useCloudServices'
 import { t } from '@/i18n/runtime'
 import { PLUGIN_MARKETPLACE_ID, type CloudServiceEntry } from '@/lib/cloud-services'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { loadMarketplaceInstallPackage } from '@/lib/marketplace-install-client'
 import type { MarketplaceInstallPackage } from '@/lib/marketplace-install'
 
@@ -85,15 +86,16 @@ async function requestInstall(service: CloudServiceEntry) {
   try {
     const entry = await loadMarketplaceInstallPackage(marketplace.value, service.id)
     if (!entry) {
-      throw new Error(t(
+      message.error(t(
         'settings.cloudProviders.packageUnavailable',
         'This cloud service is not available from the configured package sources.',
       ))
+      return
     }
     installerEntry.value = entry
     showInstaller.value = true
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t))
   } finally {
     preparingInstall.value = false
   }
@@ -113,7 +115,7 @@ async function runActivate(service: CloudServiceEntry) {
     emit('open', service.id)
     message.success(t('settings.cloudProviders.startedMessage', 'Cloud service started'))
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t, id => id === service.id ? service.name || id : id))
     return false
   }
 }
@@ -140,7 +142,7 @@ async function stopService(service: CloudServiceEntry) {
     await stop(service)
     message.success(t('settings.cloudProviders.stoppedMessage', 'Cloud service stopped'))
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t, id => id === service.id ? service.name || id : id))
   }
 }
 </script>

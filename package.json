@@ -15,7 +15,7 @@
     "test:toolbox": "node --experimental-strip-types tests/toolbox-pins.test.ts && node --experimental-strip-types tests/toolbox-runtime.test.ts && node --experimental-strip-types tests/tool-child-windows.test.ts && node --experimental-strip-types tests/console-window-stack.test.ts && node --experimental-strip-types tests/window-tasks.test.ts && node --experimental-strip-types tests/independent-windows.test.ts",
     "test:api-error": "node --experimental-strip-types tests/api-error.test.ts",
     "test:async-confirmation": "node --experimental-strip-types tests/async-confirmation.test.ts",
-    "test:extension-host-error": "node --experimental-strip-types tests/extension-host-error.test.ts",
+    "test:extension-host-error": "node --experimental-strip-types --test tests/extension-host-error.test.ts tests/extension-error-surfaces.test.ts",
     "test:service-url": "node --experimental-strip-types tests/service-url.test.ts",
     "test:session-duration": "node --experimental-strip-types tests/session-duration.test.ts",
     "test:authorized-keys": "node --experimental-strip-types tests/authorized-keys.test.ts",

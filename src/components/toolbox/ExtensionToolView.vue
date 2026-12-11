@@ -2,15 +2,16 @@
 import { useAsyncDialog } from '@/composables/useAsyncDialog'
 import { computed, h, markRaw, onErrorCaptured, onBeforeUnmount, onUnmounted, shallowRef, watch, type Component } from 'vue'
 import { NButton, NSpace, useMessage } from 'naive-ui'
-import { api, extensionAssetURL, type ExtensionStatus } from '@/api/client'
+import { api, extensionAssetURL, extensionTranslation, type ExtensionStatus } from '@/api/client'
 import { validateExtensionSettings, type ExtensionPageSettingsAdapterV1 } from '@/extensions/pluginUi'
 import { loadExtensionTool, type ExtensionToolHostV1, type ToolPresentation } from '@/extensions/toolboxRuntime'
 import { useToolboxContext, type ToolInstance } from '@/composables/useToolbox'
-import { t } from '@/i18n/runtime'
+import { currentLanguage, t } from '@/i18n/runtime'
 import { onekvm, type HIDReportListener, type KeyboardTextListener } from '@/lib/onekvm'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import { captureConsoleFrame, captureConsoleSelectionFrame } from '@/lib/console-frame'
 import { registerIndependentWindowHost } from '@/extensions/independentWindows'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 const props = defineProps<{ instance: ToolInstance; presentation: ToolPresentation }>()
 const toolbox = useToolboxContext()
@@ -29,8 +30,12 @@ let loaded: Awaited<ReturnType<typeof loadExtensionTool>> | null = null
 let generation = 0
 let pendingClose: Promise<boolean> | null = null
 let cancelClose: (() => void) | null = null
+function hostError(reason: unknown) {
+  return extensionHostErrorText(reason, t, (id) =>
+    id === extension.value.id ? extensionTranslation(extension.value, currentLanguage.value).name : id)
+}
 onErrorCaptured((reason) => {
-  error.value = reason instanceof Error ? reason.message : String(reason)
+  error.value = hostError(reason)
   component.value = null
   return false
 })
@@ -49,7 +54,7 @@ async function save(): Promise<boolean> {
     message.success(t('settings.success', 'Settings saved'))
     return true
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(hostError(reason))
     return false
   } finally { saving.value = false }
 }
@@ -157,7 +162,7 @@ async function load() {
     loaded = result
     component.value = result.component
   } catch (reason) {
-    if (current === generation) error.value = reason instanceof Error ? reason.message : String(reason)
+    if (current === generation) error.value = hostError(reason)
   } finally {
     if (current === generation) {
       loading.value = false

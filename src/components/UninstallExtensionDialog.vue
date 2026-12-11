@@ -6,6 +6,7 @@ import { api } from '@/api/client'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import { settleUninstall, uninstallDialog } from '@/composables/useUninstallExtension'
 import { t } from '@/i18n/runtime'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 const overlayTo = useOverlayMount()
 const message = useMessage()
@@ -32,7 +33,7 @@ async function confirm() {
     window.dispatchEvent(new Event('onekvm:extensions-changed'))
     settleUninstall(true)
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t, id => id === uninstallDialog.id ? uninstallDialog.name || id : id))
     uninstallDialog.loading = false
   }
 }

@@ -73,7 +73,7 @@ async function loadPage() {
     loadedPage = loaded
     pageComponent.value = loaded.component
   } catch (reason) {
-    if (generation === loadGeneration) error.value = reason instanceof Error ? reason.message : String(reason)
+    if (generation === loadGeneration) error.value = hostError(reason)
   } finally {
     if (generation === loadGeneration) loading.value = false
   }
@@ -87,8 +87,7 @@ async function refreshSettings(reset: boolean) {
 }
 
 function hostError(reason: unknown) {
-  const raw = reason instanceof Error ? reason.message : String(reason)
-  return extensionHostErrorText(raw, t, (id) => {
+  return extensionHostErrorText(reason, t, (id) => {
     if (id !== props.extension.id) return id
     return extensionTranslation(props.extension, currentLanguage.value).name
   })

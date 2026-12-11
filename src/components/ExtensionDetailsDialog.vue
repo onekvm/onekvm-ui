@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 import { api, type ExtensionStatus, type ExtensionSummary } from '@/api/client'
+import { t } from '@/i18n/runtime'
 import ExtensionDetailsModal from './ExtensionDetailsModal.vue'
 
 const props = defineProps<{
@@ -51,7 +53,8 @@ async function load() {
     const result = await api.getExtension(props.id)
     if (request === generation) detail.value = result
   } catch (reason) {
-    if (request === generation) error.value = reason instanceof Error ? reason.message : String(reason)
+    if (request === generation) error.value = extensionHostErrorText(reason, t, id =>
+      id === props.id ? props.name ?? id : id)
   } finally {
     if (request === generation) loading.value = false
   }

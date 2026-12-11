@@ -5,6 +5,7 @@ import { NAlert, NButton, NTag } from 'naive-ui'
 import { api, type ExtensionSummary } from '@/api/client'
 import { t } from '@/i18n/runtime'
 import { PLUGIN_MARKETPLACE_ID } from '@/lib/cloud-services'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { loadMarketplaceInstallPackage } from '@/lib/marketplace-install-client'
 import type { MarketplaceInstallPackage } from '@/lib/marketplace-install'
 import MarketplaceInstallDialog from './MarketplaceInstallDialog.vue'
@@ -31,10 +32,13 @@ async function prepareInstall() {
   error.value = ''
   try {
     entry.value = await loadMarketplaceInstallPackage(marketplace.value, 'firewall')
-    if (!entry.value) throw new Error(t(key + 'packageUnavailable', 'The firewall package is unavailable. Refresh the package source and try again.'))
+    if (!entry.value) {
+      error.value = t(key + 'packageUnavailable', 'The firewall package is unavailable. Refresh the package source and try again.')
+      return
+    }
     showInstaller.value = true
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    error.value = extensionHostErrorText(reason, t)
   } finally {
     preparing.value = false
   }

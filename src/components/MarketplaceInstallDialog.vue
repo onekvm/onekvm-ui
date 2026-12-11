@@ -4,6 +4,7 @@ import { CircleCheck, Download, Info, PackageCheck } from '@/icons'
 import { NAlert, NButton, NCard, NModal, NProgress, NTag } from 'naive-ui'
 
 import { currentLanguage, t } from '@/i18n/runtime'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { pluginIcon } from '@/lib/plugin-icons'
 import { installMarketplacePackage } from '@/lib/marketplace-install-client'
 import {
@@ -104,6 +105,7 @@ const progressDescription = computed(() => {
 })
 
 const progressStatus = computed(() => {
+  if (progress.value.status === 'error' || progress.value.phase === 'error') return ''
   const bytesText = progress.value.bytes > 0 || progress.value.totalBytes > 0
     ? fillMarketplaceTemplate(t('network.wireguard.installerProgressBytes', '{received} / {total}'), {
       received: marketplaceFormatStorageBytes(progress.value.bytes),
@@ -213,7 +215,7 @@ async function runInstall() {
     }
     phase.value = 'success'
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    error.value = extensionHostErrorText(reason, t, id => id === entry.id ? localized.value.name : id)
     phase.value = 'confirm'
   }
 }

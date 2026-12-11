@@ -6,6 +6,7 @@ import { api, type ExtensionSummary } from '@/api/client'
 import { useAuth } from '@/composables/useAuth'
 import { useOverlayMount } from '@/composables/useOverlayMount'
 import { t } from '@/i18n/runtime'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 
 const props = defineProps<{
   show: boolean
@@ -153,7 +154,7 @@ async function enrollPlugin(id: string) {
     await refresh()
     message.success(pluginEnabledMessage(id))
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    message.error(extensionHostErrorText(reason, t))
   } finally {
     pluginBusy.value = ''
   }

@@ -4,6 +4,7 @@ import { Cpu, Package } from '@/icons'
 import { extensionRouteURL, extensionTranslation, type ExtensionStatus, type ExtensionSummary } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { pluginIcon } from '@/lib/plugin-icons'
+import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { extensionCategory, providesCapabilities } from '@/lib/extension-category'
 import ExtensionPermissionList from './ExtensionPermissionList.vue'
 import ExtensionFeatureList from './ExtensionFeatureList.vue'
@@ -62,7 +63,7 @@ function memorySize(bytes: number) {
             <p v-if="identity?.description">{{ identity.description }}</p>
           </div>
         </div>
-        <n-alert v-if="status.error" type="error" :show-icon="false">{{ status.error }}</n-alert>
+        <n-alert v-if="status.error" type="error" :show-icon="false">{{ extensionHostErrorText(status.error, t, id => id === status?.id ? identity?.name || id : id) }}</n-alert>
         <dl class="plugin-details-metadata">
           <div><dt>{{ t('settings.plugins.version', 'Version') }}</dt><dd>{{ status.version || '—' }}</dd></div>
           <div><dt>{{ t('settings.plugins.type', 'Type') }}</dt><dd>{{ kind }}</dd></div>

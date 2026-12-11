@@ -31,21 +31,20 @@ const props = defineProps<{
 
 const video = defineModel<OneKVMConfig['video']>({ required: true })
 const { state } = useTransport()
-const { allCodecOptions } = useVideoCodecSupport(() => state.value.videoMode === 'mjpeg'
-  ? parseVideoTransport(localStorage.getItem(VIDEO_TRANSPORT_KEY))
-  : state.value.videoMode)
+const { codecOptions, showMjpeg } = useVideoCodecSupport(
+  () => state.value.videoMode === 'mjpeg'
+    ? parseVideoTransport(localStorage.getItem(VIDEO_TRANSPORT_KEY))
+    : state.value.videoMode,
+  () => state.value.videoMode === 'mjpeg' ? 'mjpeg' : video.value.codec,
+  () => props.videoCodecs ?? [],
+)
+const showMjpegLabel = computed(() => t('settings.advancedSettings.displayPage.showMjpeg', 'Show MJPEG'))
 
 type QpPresetMode = 'auto' | QpPresetKey | 'custom'
 
 const resolutionOptions = computed(() =>
   videoResolutionOptions(t('screen.auto', 'Automatic')),
 )
-const codecOptions = computed(() => {
-  const supported = props.videoCodecs || []
-  return supported.length
-    ? allCodecOptions.value.filter((option) => supported.includes(option.value))
-    : allCodecOptions.value
-})
 
 function updateCodec(value: string | number | null) {
   const option = codecOptions.value.find((option) => option.value === value)
@@ -302,6 +301,9 @@ function setBitrateBudget(value: number) {
       <n-collapse class="display-advanced-fields">
         <n-collapse-item name="advanced" :title="t('settings.advancedSettings.displayPage.advancedParameters', 'Advanced parameters')">
           <div class="display-settings-fields">
+            <n-form-item :label="showMjpegLabel">
+              <n-switch v-model:value="showMjpeg" :aria-label="showMjpegLabel" />
+            </n-form-item>
             <n-form-item v-if="video.codec !== 'mjpeg'" :label="t('settings.advancedSettings.displayPage.gop', 'Keyframe interval')">
               <div class="display-setting-stack">
                 <n-input-number v-model:value="video.h26x.gop" :min="0" :max="300" :disabled="disabled">

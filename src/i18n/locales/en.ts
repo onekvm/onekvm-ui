@@ -1008,6 +1008,7 @@ const en = {
           keyboardLeds: 'Keyboard lights',
         },
         displayPage: {
+          showMjpeg: 'Show MJPEG',
           advancedParameters: 'Advanced parameters',
           bitrateShortHint: 'Busy pictures may briefly go over this ceiling.',
           outputGroup: 'Video output',

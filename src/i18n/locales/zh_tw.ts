@@ -1007,6 +1007,7 @@ const zh_tw = {
           keyboardLeds: '鍵盤指示燈',
         },
         displayPage: {
+          showMjpeg: '顯示 MJPEG',
           advancedParameters: '進階參數',
           bitrateShortHint: '複雜畫面可能短時超過這個上限。',
           outputGroup: '視訊輸出',

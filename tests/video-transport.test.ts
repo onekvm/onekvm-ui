@@ -13,11 +13,19 @@ import {
   probeWebRTCVideoSupport,
   h265SupportForTransport,
   websocketInitialVideoCodec,
+  visibleVideoCodecOptions,
 } from '../src/lib/video-transport.ts'
 
 assert.equal(parseVideoTransport(null), 'webrtc')
 assert.equal(parseVideoTransport('websocket'), 'websocket')
 assert.equal(parseVideoTransport('mjpeg'), 'webrtc')
+
+const codecOptions = ['auto', 'h264', 'h265', 'mjpeg'].map((value) => ({ value }))
+const supported = ['auto', 'h264', 'mjpeg']
+assert.deepEqual(visibleVideoCodecOptions(codecOptions, supported, 'h264', false), codecOptions.slice(0, 2))
+assert.deepEqual(visibleVideoCodecOptions(codecOptions, supported, 'h264', true), [codecOptions[0], codecOptions[1], codecOptions[3]])
+assert.deepEqual(visibleVideoCodecOptions(codecOptions, supported, 'mjpeg', false), [codecOptions[0], codecOptions[1], codecOptions[3]])
+assert.deepEqual(visibleVideoCodecOptions(codecOptions, ['h264'], 'h264', true), [codecOptions[1]])
 
 // HEVC over RTP and HEVC over MSE are independent decoder paths. Neither
 // transport may enable H.265 based on the other's advertised capabilities.

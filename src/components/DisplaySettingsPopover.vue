@@ -6,6 +6,7 @@ import { useMessage, type SelectOption } from 'naive-ui'
 
 import { api, APIError, type ConfigSchema, type EDIDStatus, type OneKVMConfig } from '@/api/client'
 import { useOverlayMount } from '@/composables/useOverlayMount'
+import { suspendMjpegStreams } from '@/composables/useMJPEGStream'
 import { useVideoCodecSupport } from '@/composables/useVideoCodecSupport'
 import { t } from '@/i18n/runtime'
 import {
@@ -82,7 +83,11 @@ const videoModeLabel = computed(() => {
   const protocol = { webrtc: 'WebRTC', websocket: 'WebSocket', mjpeg: 'HTTP' }[props.state.videoMode]
   return `${codec} / ${protocol}`
 })
-const { h265WebRTCSupported, h265WebSocketSupported, allCodecOptions } = useVideoCodecSupport(codecTransport)
+const { h265WebRTCSupported, h265WebSocketSupported, codecOptions } = useVideoCodecSupport(
+  codecTransport,
+  () => video.value?.codec ?? props.videoCodec,
+  () => schema.value?.video_codecs ?? [],
+)
 
 watch(() => props.videoResolution, (value) => { resolution.value = value })
 watch(() => props.targetFps, (value) => { fps.value = value })
@@ -109,12 +114,6 @@ const protocolOptions = computed(() => {
 const resolutionOptions = computed(() =>
   videoResolutionOptions(t('screen.auto', 'Automatic')),
 )
-const codecOptions = computed(() => {
-  const supported = schema.value?.video_codecs || []
-  return supported.length
-    ? allCodecOptions.value.filter((option) => supported.includes(option.value))
-    : allCodecOptions.value
-})
 const fpsOptions = computed(() => [
   { label: t('screen.auto', 'Automatic'), value: 0 },
   ...[10, 15, 24, 30, 45, 60, 120].map((value) => ({
@@ -376,10 +375,19 @@ async function patchVideo(
   const updates: Array<[string, string | number | boolean]> = typeof entries === 'string'
     ? [[entries, value ?? '']]
     : entries
+  // A busy multipart response can delay the codec PATCH. Pause it only
+  // while the configuration requests are in flight.
+  const switchingFromMjpeg = props.state.videoMode === 'mjpeg' &&
+    updates.some(([key, next]) => key === 'video.codec' && next !== 'mjpeg')
   saving.value = true
+  const resumeMjpeg = switchingFromMjpeg ? suspendMjpegStreams() : undefined
   try {
-    for (const [key, next] of updates) {
-      await api.patchConfig(key, String(next), onekvm.sessionID())
+    try {
+      for (const [key, next] of updates) {
+        await api.patchConfig(key, String(next), onekvm.sessionID())
+      }
+    } finally {
+      resumeMjpeg?.()
     }
     if (reconnect) await onekvm.reconnect()
   } catch (reason) {

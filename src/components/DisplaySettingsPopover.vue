@@ -375,15 +375,19 @@ async function patchVideo(
   const updates: Array<[string, string | number | boolean]> = typeof entries === 'string'
     ? [[entries, value ?? '']]
     : entries
-  // A busy multipart response can delay the codec PATCH. Cancel it first
-  // and resume the existing stream if the configuration change fails.
+  // A busy multipart response can delay the codec PATCH. Pause it only
+  // while the configuration requests are in flight.
   const switchingFromMjpeg = props.state.videoMode === 'mjpeg' &&
     updates.some(([key, next]) => key === 'video.codec' && next !== 'mjpeg')
   saving.value = true
   const resumeMjpeg = switchingFromMjpeg ? suspendMjpegStreams() : undefined
   try {
-    for (const [key, next] of updates) {
-      await api.patchConfig(key, String(next), onekvm.sessionID())
+    try {
+      for (const [key, next] of updates) {
+        await api.patchConfig(key, String(next), onekvm.sessionID())
+      }
+    } finally {
+      resumeMjpeg?.()
     }
     if (reconnect) await onekvm.reconnect()
   } catch (reason) {
@@ -392,7 +396,6 @@ async function patchVideo(
     await loadVideo()
     message.error(reason instanceof Error ? reason.message : String(reason))
   } finally {
-    resumeMjpeg?.()
     saving.value = false
   }
 }

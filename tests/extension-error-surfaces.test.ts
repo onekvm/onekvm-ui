@@ -81,6 +81,7 @@ const plugin = { id: 'fixture', name: 'Fixture', version: '1.0', installed: true
 const forbidden = simplified.translation.settings.plugins.operationForbidden
 const requestTooLarge = simplified.translation.settings.plugins.requestTooLarge
 const notices: string[] = []
+const successes: string[] = []
 class APIError extends Error {
   readonly status: number
   constructor(message: string, status: number) {
@@ -168,6 +169,15 @@ const fixture = {
       return () => h('button', { onClick: () => emit('install-environment', 'wireguard', () => {}) }, 'Install environment')
     },
   }),
+  displayForm: defineComponent({
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup(props, { emit }) {
+      return () => h('button', {
+        onClick: () => emit('update:modelValue', { ...props.modelValue, fps: 60 }),
+      }, 'Set frame rate')
+    },
+  }),
   install: async () => {
     if (installStatus !== 'space') return { status: 'rejected' }
     throw new Error('onekvm-extension-host: extension installation requires 8192 free bytes on /data (available: 4096)')
@@ -178,6 +188,7 @@ const fixture = {
     return typeof value === 'string' ? value : fallback || key
   },
   notices,
+  successes,
   tool: defineComponent({
     props: ['host'],
     setup(props) {
@@ -206,10 +217,11 @@ const mocks: Record<string, string> = {
   '@/lib/onekvm': 'export const onekvm={subscribe:()=>()=>{},reconnect:async()=>{}}',
   '@/lib/console-frame': 'export const captureConsoleFrame=()=>null,captureConsoleSelectionFrame=()=>null',
   '@/lib/plugin-icons': 'export const pluginIcon=()=>({ url:"", component:null }), brandPluginIconUrl=()=>"", namedPluginIcon=()=>null',
-  'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress=NModal, NSpace=NModal,NIcon=NModal,NTab=NModal,NTabs=fixture.notificationTabs, useMessage=()=>({success(){},error:text=>fixture.notices.push(text)})',
+  'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress=NModal, NSpace=NModal,NIcon=NModal,NTab=NModal,NTabs=fixture.notificationTabs, useMessage=()=>({success:text=>fixture.successes.push(text),error:text=>fixture.notices.push(text)})',
   './notifications/NotificationChannelCard.vue': 'export default globalThis.__extensionViewFixture.notificationChannelCard',
   './notifications/NotificationList.vue': 'export default { render: () => null }',
   './CloudProviderCard.vue': 'export default globalThis.__extensionViewFixture.cloudCard',
+  './DisplaySettingsForm.vue': 'export default globalThis.__extensionViewFixture.displayForm',
   './NetworkInterfaceManager.vue': 'export default globalThis.__extensionViewFixture.network',
   './ExtensionDetailsModal.vue': 'export default globalThis.__extensionViewFixture.details',
   './InstallLogDetails.vue': 'export default { render:()=>null }',
@@ -229,7 +241,8 @@ const server = await createServer({
     resolveId(specifier, importer) {
       const key = Object.keys(mocks).find(key => key === specifier || (key.startsWith('@/') && specifier === root + 'src/' + key.slice(2)))
       if (key) return '\0extension-fixture:' + key
-      if (importer?.endsWith('/AdvancedSettingsPage.vue') && specifier.startsWith('./') && specifier.endsWith('.vue'))
+      if (importer?.endsWith('/AdvancedSettingsPage.vue') && specifier.startsWith('./') &&
+        specifier.endsWith('.vue') && specifier !== './DisplayConfigStatus.vue')
         return '\0settings-child-fixture'
       if (importer?.endsWith('/ServicesPage.vue') && specifier.endsWith('ServiceSettingsDrawer.vue'))
         return '\0settings-child-fixture'
@@ -283,6 +296,13 @@ async function interact(root: Element, label: string, event = 'onClick') {
 
 function checkAlert(root: Element, expected: string) {
   assert.ok(find(root, element => element.tag === 'notice' && textContent(element).trim() === expected), textContent(root))
+}
+
+function settingsWindow() {
+  return Object.assign(new EventTarget(), {
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+    innerWidth: 1200, setInterval: () => 0, clearInterval() {},
+  })
 }
 
 try {
@@ -399,10 +419,7 @@ try {
   })
 
   await test('advanced settings maps catalog, details, and environment preparation failures', async () => {
-    const windowFixture = Object.assign(new EventTarget(), {
-      matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
-      innerWidth: 1200, setInterval: () => 0, clearInterval() {},
-    })
+    const windowFixture = settingsWindow()
     Object.assign(globalThis, { window: windowFixture })
     const settings = { status: null, canChangeVideo: false, videoSessionId: '', mediaTransfer: {} }
     try {
@@ -426,6 +443,57 @@ try {
         checkAlert(root, forbidden)
       })
     } finally { Reflect.deleteProperty(globalThis, 'window') }
+  })
+
+  await test('advanced display save timeouts can be checked again without repeating the write', async () => {
+    const getConfig = fixture.api.getConfig
+    const deviceConfig = { network: {}, audio: {}, video: { codec: 'h264', fps: 30 } }
+    const calls: string[] = []
+    let readUnavailable = false
+    Object.assign(globalThis, { window: settingsWindow() })
+    Object.assign(fixture.api, {
+      getConfig: async () => {
+        calls.push('GET')
+        if (readUnavailable) throw new Error('Config unavailable')
+        return structuredClone(deviceConfig)
+      },
+      saveConfig: async (draft: typeof deviceConfig) => {
+        calls.push('PUT')
+        deviceConfig.video = { ...draft.video }
+        readUnavailable = true
+        throw new DOMException('Write timed out', 'TimeoutError')
+      },
+    })
+    const display = simplified.translation.settings.advancedSettings.displayPage
+    const unknown = (element: Element) =>
+      element.props.role === 'status' && textContent(element).trim() === display.saveUnknown
+    try {
+      await withView('AdvancedSettingsPage', {
+        status: null, canChangeVideo: true, videoSessionId: '', mediaTransfer: {}, route: 'display',
+      }, async root => {
+        assert.deepEqual(calls.splice(0), ['GET'])
+        notices.length = 0
+        successes.length = 0
+        await interact(root, 'Set frame rate')
+        await interact(root, simplified.translation.common.save)
+        assert.deepEqual(calls.splice(0), ['GET', 'PUT', 'GET'], 'Display Save must verify the write after a timeout')
+        assert.equal(deviceConfig.video.fps, 60)
+        assert.ok(find(root, unknown), 'A failed readback must show the unknown status')
+        assert.deepEqual(notices, [])
+        assert.deepEqual(successes, [])
+
+        readUnavailable = false
+        await interact(root, display.checkAgain)
+        assert.deepEqual(calls, ['GET'], 'Check again must read the config without another write')
+        assert.equal(find(root, unknown), undefined)
+        assert.deepEqual(successes, [simplified.translation.settings.success])
+        assert.deepEqual(notices, [])
+      })
+    } finally {
+      fixture.api.getConfig = getConfig
+      Reflect.deleteProperty(fixture.api, 'saveConfig')
+      Reflect.deleteProperty(globalThis, 'window')
+    }
   })
 
   await test('notification channel errors use the shared mapping on load, save, test and delivery', async () => {

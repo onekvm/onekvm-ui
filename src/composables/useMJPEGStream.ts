@@ -189,9 +189,10 @@ export function useMJPEGStream(
     callbacks.fps(0)
     callbacks.bitrate(0)
     if (!mounted || !enabled.value) return
-    controller = new AbortController()
-    void readStream(controller.signal).catch((error: unknown) => {
-      if (controller?.signal.aborted) return
+    const active = new AbortController()
+    controller = active
+    void readStream(active.signal).catch((error: unknown) => {
+      if (active.signal.aborted || controller !== active) return
       callbacks.error(error instanceof Error ? error : new Error(String(error)))
     })
   }

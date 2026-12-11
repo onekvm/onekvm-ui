@@ -2068,6 +2068,8 @@ const zh = {
         activationConflict: '无法启用 {extension}，因为 {conflict} 已启用；这两个插件在当前机型上互斥。',
         operationFailed: '插件未能完成操作。',
         operationFailedWithStatus: '插件未能完成操作（HTTP {status}）。',
+        operationFailedWithCode: '插件未能完成操作（错误 {code}）。',
+        operationResultUnavailable: '无法获取插件操作的结果。',
         operationFailureDetails: '{summary}{detail}',
         operationFailureReason: '原因：{reason}',
         requestTooLarge: '请求过大。减少提交的数据量，或选择较小的文件后重试。',

@@ -49,6 +49,20 @@ test('Core and host wrappers are stripped only at the start of an error line', (
     'restart process: ',
     'list processes: ',
     'controller action remove/worker: ',
+    'read extension helper address: ',
+    'decode method response: ',
+    'start extension helper: ',
+    'decode controller plan: ',
+    'start controller: ',
+    'prepare controller pipes: ',
+    'attach managed process cgroup: ',
+    'decode extension job result: ',
+    'stop extension service before removal: ',
+    'migrate extension configuration: ',
+    'decode dynamic extension directories: ',
+    'stop onekvm-extension-fixture@helper.service: ',
+    'onekvm-extension-fixture@helper.service: ',
+    'opkg failed with 1: ',
   ]) {
     assert.equal(hasExtensionHostErrorPrefix(new Error(prefix + reason)), true, prefix)
     assert.equal(
@@ -68,6 +82,14 @@ test('Core and host wrappers are stripped only at the start of an error line', (
   assert.equal(
     extensionHostErrorText('Token issue during execute action: token rejected', fallback),
     'The plugin could not complete the operation. Reason: Token issue during execute action: token rejected',
+  )
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-host: start extension helper: StartTransientUnit failed (-22); see journal for onekvm-extension-image@fixture.service', fallback),
+    'The plugin could not be started. The system rejected the service setup (error -22).',
+  )
+  assert.equal(
+    extensionHostErrorText('onekvm-extension-host: installed extension failed validation: runtime images require a publisher-signed IPKS or a signed feed', fallback),
+    'This plugin needs a signed package. Choose a publisher-signed IPKS or install from a signed source.',
   )
 })
 
@@ -131,5 +153,20 @@ for (const [language, dictionary] of [['en', english], ['zh-CN', simplified], ['
       render(response(reason + '\nHTTP 500', 500)),
       join(messages.operationFailed, format(messages.operationFailureReason, { reason })),
     )
+  })
+
+  test(`${language} preserves host status codes without exposing internal operation names`, () => {
+    const expected = format(messages.operationFailedWithCode, { code: '-5' })
+    for (const operation of [
+      'Ping', 'Ensure', 'Remove', 'RemoveAll', 'Restart', 'Exec', 'RunController', 'ExecCapture',
+      'extension host', 'extension host ApplyConfig', 'invoke extension method', 'system plugin D-Bus',
+      'sd-bus host', 'sd-bus helper', 'query systemd unit', 'systemd stop onekvm-extension-fixture@helper.service',
+    ]) {
+      assert.equal(render('onekvm-extension-host: ' + operation + ' failed (-5)'), expected, operation)
+    }
+    assert.equal(render('/usr/sbin/modprobe failed with -5'), expected)
+    const unit = 'onekvm-extension-job@' + 'a'.repeat(32) + '.service'
+    assert.equal(render(unit + ' ended without a result (failed); see its journal'), messages.operationResultUnavailable)
+    assert.equal(render(unit + ' failed'), messages.operationFailed)
   })
 }

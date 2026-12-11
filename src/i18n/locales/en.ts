@@ -2069,6 +2069,8 @@ const en = {
         activationConflict: 'Cannot enable {extension} because {conflict} is enabled. These plugins are mutually exclusive on this device.',
         operationFailed: 'The plugin could not complete the operation.',
         operationFailedWithStatus: 'The plugin could not complete the operation (HTTP {status}).',
+        operationFailedWithCode: 'The plugin could not complete the operation (error {code}).',
+        operationResultUnavailable: 'The result of the plugin operation is unavailable.',
         operationFailureDetails: '{summary} {detail}',
         operationFailureReason: 'Reason: {reason}',
         requestTooLarge: 'The request is too large. Reduce the amount of data or choose a smaller file and try again.',

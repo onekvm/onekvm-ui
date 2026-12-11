@@ -1,8 +1,17 @@
+const COMMAND_NAME = String.raw`(?:/usr/(?:s?bin)/)?(?:opkg|modprobe|depmod)`
 const HOST_PREFIX = new RegExp(`^(?:(?:${[
+  // CLI, Core transport and package jobs.
   'onekvm-extension(?:-host|-helper|-manager)?',
   'extension host(?: unavailable)?',
   'write extension host request',
   'decode extension host response',
+  '(?:read|write|capture|decode) extension job(?: output| result)?',
+  'open staged upload',
+  // Host and helper transport, lifecycle and controller setup.
+  'read extension helper address',
+  'start extension helper',
+  'decode (?:method response|controller plan|extension configuration)',
+  '(?:read|decode) dynamic extension directories',
   'execute action',
   'run controller',
   'ensure process',
@@ -10,8 +19,38 @@ const HOST_PREFIX = new RegExp(`^(?:(?:${[
   'remove all processes',
   'restart process',
   'list processes',
+  'start (?:controller|action|managed process|supervisor thread)',
+  'prepare (?:controller pipes|container settings directory|TUN device|opkg config dir|opkg temporary directory)',
+  'read controller (?:stdout|stderr)',
+  'write controller input',
+  '(?:open managed process pidfd|attach managed process cgroup|create supervisor stop event)',
+  '(?:send stop signal|request normal stop)',
   'controller action [\\w-]+/[\\w.-]*',
+  '(?:stop )?onekvm-extension-[^\\s]+\\.service',
+  // Package and settings wrappers before the underlying validation or I/O error.
+  'migrate extension configuration',
+  '(?:read|decode|validate) extension settings output',
+  'set extension settings output mode for [\\w-]+',
+  'decode (?:system )?plugin [\\w-]+ settings',
+  'write plugin settings',
+  'plugin [\\w-]+ settings',
+  '(?:read staged extension package|inspect local extension upload|read local extension package)',
+  '(?:prepare extension upgrade|installed extension failed validation|reject extension (?:bundle|package))',
+  'stop extension(?: service| runtime)? before removal',
+  'Installation failed',
+  COMMAND_NAME,
+  `${COMMAND_NAME} failed with -?\\d+`,
 ].join('|')}):\\s*)+`)
+const RUNTIME_JOURNAL_SUFFIX = /; see journal for onekvm-extension-image@[^\s]+\.service$/
+const HOST_STATUS = new RegExp(`^(?:${[
+  'Ping|Ensure|Remove|RemoveAll|Restart|Exec|RunController|ExecCapture',
+  'extension host(?: ApplyConfig)?|invoke extension method|system plugin D-Bus',
+  'sd-bus (?:host|helper)|query systemd unit',
+  'systemd [\\w-]+ [^\\s]+',
+].join('|')}) failed \\((-?\\d+)\\)$`)
+const COMMAND_STATUS = new RegExp(`^${COMMAND_NAME} failed with (-?\\d+)$`)
+const JOB_WITHOUT_RESULT = /^onekvm-extension-job@[a-f0-9]{32}\.service ended without a result \([^()]+\); see its journal$/
+const JOB_FAILED = /^onekvm-extension-job@[a-f0-9]{32}\.service failed$/
 const LOCALIZED_ERROR = 'localized-error: '
 const ERROR_CODE_PREFIX = /^extension-error:\s*/
 const HTTP_STATUS = /^HTTP ([1-5]\d{2})$/i
@@ -25,6 +64,13 @@ export function hasExtensionHostErrorPrefix(error: unknown) {
   })
 }
 
+export function bareHttpErrorStatus(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined
+  const message = error.message.trim()
+  return HTTP_STATUS.exec(message)?.[1] ??
+    (!message && 'status' in error ? HTTP_STATUS.exec(`HTTP ${error.status}`)?.[1] : undefined)
+}
+
 export function extensionHostErrorText(
   error: unknown,
   translate: Translate,
@@ -32,7 +78,7 @@ export function extensionHostErrorText(
 ): string {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
-  const lines = raw.split(/\r?\n/).map(line => line.trim().replace(HOST_PREFIX, '')).filter(Boolean)
+  const lines = raw.split(/\r?\n/).map(line => line.trim().replace(HOST_PREFIX, '').replace(RUNTIME_JOURNAL_SUFFIX, '')).filter(Boolean)
   const t = (key: string, fallback: string) => translate('settings.plugins.' + key, fallback)
   const withDetail = (summary: string, detail: string) =>
     fill(t('operationFailureDetails', '{summary} {detail}'), { summary, detail })
@@ -67,6 +113,14 @@ export function extensionHostErrorText(
     if (transient) {
       return fill(t('startRejected', 'The plugin could not be started. The system rejected the service setup (error {code}).'), { code: transient[1] })
     }
+    const hostStatus = text.match(HOST_STATUS) ?? text.match(COMMAND_STATUS)
+    if (hostStatus) {
+      return fill(t('operationFailedWithCode', 'The plugin could not complete the operation (error {code}).'), { code: hostStatus[1] })
+    }
+    if (JOB_WITHOUT_RESULT.test(text))
+      return t('operationResultUnavailable', 'The result of the plugin operation is unavailable.')
+    if (JOB_FAILED.test(text))
+      return t('operationFailed', 'The plugin could not complete the operation.')
     const exited = text.match(/^extension ([a-z0-9][a-z0-9-]{1,62}) exited during startup$/)
     if (exited) {
       return fill(t('exitedDuringStartup', '{name} exited immediately after starting and is not running.'), { name: pluginName(exited[1]) })

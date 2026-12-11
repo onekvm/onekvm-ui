@@ -2073,6 +2073,8 @@ const zh_tw = {
         activationConflict: '無法啟用 {extension}，因為 {conflict} 已啟用；這兩個外掛程式在目前機型上互斥。',
         operationFailed: '外掛程式未能完成操作。',
         operationFailedWithStatus: '外掛程式未能完成操作（HTTP {status}）。',
+        operationFailedWithCode: '外掛程式未能完成操作（錯誤 {code}）。',
+        operationResultUnavailable: '無法取得外掛程式操作的結果。',
         operationFailureDetails: '{summary}{detail}',
         operationFailureReason: '原因：{reason}',
         requestTooLarge: '請求過大。減少提交的資料量，或選擇較小的檔案後重試。',

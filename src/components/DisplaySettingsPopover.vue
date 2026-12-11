@@ -14,6 +14,14 @@ import {
   edidRequiresRestart,
   supportsHdmiReset,
 } from '@/lib/edid'
+import {
+  checkDisplayConfigEntries,
+  normalizeDisplayVideo,
+  patchDisplayConfig,
+  type CheckDisplayConfig,
+  type DisplayConfigCheck,
+  type DisplayConfigEntry,
+} from '@/lib/display-config'
 import { DISMISS_CONTROL_OVERLAY_EVENT } from '@/lib/overlay-target'
 import { onekvm, type TransportState } from '@/lib/onekvm'
 import type { VideoFit, VideoRotation } from '@/lib/video-fit'
@@ -31,6 +39,7 @@ import {
 } from '@/lib/video-qp'
 import ControlOverlay from './ControlOverlay.vue'
 import ControlPopoverHeading from './ControlPopoverHeading.vue'
+import DisplayConfigStatus from './DisplayConfigStatus.vue'
 import DisplaySettingHelp from './DisplaySettingHelp.vue'
 import DisplaySettingsGroup from './DisplaySettingsGroup.vue'
 import EdidIdentitySummary from './EdidIdentitySummary.vue'
@@ -65,6 +74,7 @@ const overlayTo = useOverlayMount()
 const popoverOpen = ref(false)
 const menuOpen = ref(false)
 const saving = ref(false)
+const pendingConfigCheck = shallowRef<{ status: 'not-applied' | 'unknown'; check: CheckDisplayConfig }>()
 const switchingProtocol = shallowRef<EncodedVideoTransport | ''>('')
 const resolution = ref(props.videoResolution)
 const fps = ref(props.targetFps)
@@ -272,7 +282,17 @@ function forceClose() {
   emit('update:show', false)
 }
 
+function applyVideoConfig(config: OneKVMConfig) {
+  const loaded = normalizeDisplayVideo(config.video)
+  qualityBudgetCustomEnabled.value = Math.round(loaded.quality_factor * 100) % 10 !== 0
+  video.value = loaded
+  resolution.value = loaded.resolution
+  fps.value = loaded.fps
+}
+
+let videoLoadId = 0
 async function loadVideo() {
+  const loadId = ++videoLoadId
   try {
     const [loadedConfig, loadedSchema, loadedEdid] = await Promise.all([
       api.getConfig(),
@@ -282,21 +302,12 @@ async function loadVideo() {
         throw error
       }),
     ])
-    loadedConfig.video.mjpeg ??= { frame_detect: false }
-    loadedConfig.video.h26x ??= { gop: 0 }
-    loadedConfig.video.mjpeg.frame_detect ??= false
-    loadedConfig.video.h26x.bitrate_kbps ??= 0
-    loadedConfig.video.h26x.initial_qp ??= 0
-    loadedConfig.video.h26x.min_qp ??= 0
-    loadedConfig.video.h26x.max_qp ??= 0
-    qualityBudgetCustomEnabled.value = Math.round(loadedConfig.video.quality_factor * 100) % 10 !== 0
-    video.value = loadedConfig.video
+    if (loadId !== videoLoadId) return
+    applyVideoConfig(loadedConfig)
     schema.value = loadedSchema
-    resolution.value = loadedConfig.video.resolution
-    fps.value = loadedConfig.video.fps
     edid.value = loadedEdid?.supported ? loadedEdid : null
   } catch (reason) {
-    message.error(reason instanceof Error ? reason.message : String(reason))
+    if (loadId === videoLoadId) message.error(reason instanceof Error ? reason.message : String(reason))
   }
 }
 
@@ -366,30 +377,72 @@ async function resetHdmi() {
   }
 }
 
+async function withMjpegSuspended<T>(updates: DisplayConfigEntry[], request: () => Promise<T>) {
+  // A busy multipart response can delay configuration requests during a codec change.
+  const switchingFromMjpeg = props.state.videoMode === 'mjpeg' &&
+    updates.some(([key, next]) => key === 'video.codec' && next !== 'mjpeg')
+  const resumeMjpeg = switchingFromMjpeg ? suspendMjpegStreams() : undefined
+  try {
+    return await request()
+  } finally {
+    resumeMjpeg?.()
+  }
+}
+
+async function reconnectVideo() {
+  try {
+    await onekvm.reconnect()
+  } catch (reason) {
+    message.error(reason instanceof Error ? reason.message : String(reason))
+  }
+}
+
+function showConfigCheck(result: DisplayConfigCheck, check: CheckDisplayConfig) {
+  if (result.config) applyVideoConfig(result.config)
+  if (result.status === 'applied') {
+    pendingConfigCheck.value = undefined
+    message.success(t('settings.success', 'Settings saved'))
+  } else {
+    pendingConfigCheck.value = { status: result.status, check }
+  }
+}
+
+async function retryConfigCheck() {
+  if (saving.value || !pendingConfigCheck.value) return
+  const { check } = pendingConfigCheck.value
+  saving.value = true
+  try {
+    showConfigCheck(await check(), check)
+  } finally {
+    saving.value = false
+  }
+}
+
 async function patchVideo(
-  entries: Array<[string, string | number | boolean]> | string,
+  entries: DisplayConfigEntry[] | string,
   value?: string | number | boolean,
   reconnect = false,
 ) {
   if (!props.canChangeVideo || saving.value || edidBusy.value || switchingProtocol.value) return
-  const updates: Array<[string, string | number | boolean]> = typeof entries === 'string'
+  const updates: DisplayConfigEntry[] = typeof entries === 'string'
     ? [[entries, value ?? '']]
     : entries
-  // A busy multipart response can delay the codec PATCH. Pause it only
-  // while the configuration requests are in flight.
-  const switchingFromMjpeg = props.state.videoMode === 'mjpeg' &&
-    updates.some(([key, next]) => key === 'video.codec' && next !== 'mjpeg')
+  videoLoadId++
   saving.value = true
-  const resumeMjpeg = switchingFromMjpeg ? suspendMjpegStreams() : undefined
+  pendingConfigCheck.value = undefined
   try {
-    try {
-      for (const [key, next] of updates) {
-        await api.patchConfig(key, String(next), onekvm.sessionID())
+    const result = await withMjpegSuspended(updates, () => patchDisplayConfig(
+      updates, (key, next) => api.patchConfig(key, next, onekvm.sessionID()), api.getConfig,
+    ))
+    if (result) {
+      const check = async () => {
+        const checked = await withMjpegSuspended(updates, () => checkDisplayConfigEntries(api.getConfig, updates))
+        if (reconnect && checked.status === 'applied') await reconnectVideo()
+        return checked
       }
-    } finally {
-      resumeMjpeg?.()
+      showConfigCheck(result, check)
     }
-    if (reconnect) await onekvm.reconnect()
+    if (reconnect && (!result || result.status === 'applied')) await reconnectVideo()
   } catch (reason) {
     resolution.value = props.videoResolution
     fps.value = props.targetFps
@@ -508,7 +561,7 @@ function updateFrameDetect(value: boolean) {
 }
 
 watch(popoverOpen, (open) => {
-  if (open) void loadVideo()
+  if (open && !saving.value && !pendingConfigCheck.value) void loadVideo()
 })
 
 onMounted(() => window.addEventListener(DISMISS_CONTROL_OVERLAY_EVENT, forceClose))
@@ -536,6 +589,12 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
           :subtitle="`${t('screen.video', 'Video mode')} · ${videoModeLabel}`"
         />
       </header>
+      <DisplayConfigStatus
+        v-if="pendingConfigCheck"
+        :status="pendingConfigCheck.status"
+        :busy="saving"
+        @check="retryConfigCheck"
+      />
       <DisplaySettingsGroup
         :title="t('screen.groups.display', 'Display')"
         :icon="Monitor"

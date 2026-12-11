@@ -203,7 +203,7 @@ const mocks: Record<string, string> = {
   '@/composables/useNotifications': 'export const useNotifications=()=>globalThis.__extensionViewFixture.notificationList',
   '@/composables/useAuth': 'export const useAuth=()=>({auth:{permissions:["settings.view","settings.manage"]}, logout(){}, refresh(){}})',
   '@/composables/useThemeMenu': 'export const useThemeMenu=()=>({themeChoices:{value:[]},selectedThemeChoice:{value:""}})',
-  '@/lib/onekvm': 'export const onekvm={}',
+  '@/lib/onekvm': 'export const onekvm={subscribe:()=>()=>{},reconnect:async()=>{}}',
   '@/lib/console-frame': 'export const captureConsoleFrame=()=>null,captureConsoleSelectionFrame=()=>null',
   '@/lib/plugin-icons': 'export const pluginIcon=()=>({ url:"", component:null }), brandPluginIconUrl=()=>"", namedPluginIcon=()=>null',
   'naive-ui': 'const fixture=globalThis.__extensionViewFixture; export const NButton=fixture.components["n-button"], NAlert=fixture.components["n-alert"], NModal=fixture.components["n-spin"], NTag=NModal, NCard=fixture.card, NProgress=NModal, NSpace=NModal,NIcon=NModal,NTab=NModal,NTabs=fixture.notificationTabs, useMessage=()=>({success(){},error:text=>fixture.notices.push(text)})',

@@ -73,7 +73,7 @@ async function loadPage() {
     loadedPage = loaded
     pageComponent.value = loaded.component
   } catch (reason) {
-    if (generation === loadGeneration) error.value = reason instanceof Error ? reason.message : String(reason)
+    if (generation === loadGeneration) error.value = hostError(reason)
   } finally {
     if (generation === loadGeneration) loading.value = false
   }

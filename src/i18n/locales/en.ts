@@ -2067,6 +2067,8 @@ const en = {
         disabledMessage: 'Plugin disabled',
         systemPlugin: 'System',
         activationConflict: 'Cannot enable {extension} because {conflict} is enabled. These plugins are mutually exclusive on this device.',
+        operationFailed: 'The plugin could not complete the operation. Please try again.',
+        requestTooLarge: 'The plugin could not save the changes. The request is too large.',
         startRejected: 'The plugin could not be started. The system rejected the service setup (error {code}).',
         exitedDuringStartup: '{name} exited immediately after starting and is not running.',
         statusAvailable: 'Available',

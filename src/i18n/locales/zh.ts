@@ -2066,6 +2066,8 @@ const zh = {
         disabledMessage: '插件已禁用',
         systemPlugin: '系统',
         activationConflict: '无法启用 {extension}，因为 {conflict} 已启用；这两个插件在当前机型上互斥。',
+        operationFailed: '插件未能完成操作。请重试。',
+        requestTooLarge: '插件无法保存更改。请求过大。',
         startRejected: '插件无法启动，系统拒绝了这项服务配置（错误 {code}）。',
         exitedDuringStartup: '{name} 在启动后立即退出，目前没有在运行。',
         statusAvailable: '可安装',

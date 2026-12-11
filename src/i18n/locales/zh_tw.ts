@@ -2071,6 +2071,8 @@ const zh_tw = {
         disabledMessage: '外掛程式已停用',
         systemPlugin: '系統',
         activationConflict: '無法啟用 {extension}，因為 {conflict} 已啟用；這兩個外掛程式在目前機型上互斥。',
+        operationFailed: '外掛程式未能完成操作。請重試。',
+        requestTooLarge: '外掛程式無法儲存變更。請求過大。',
         startRejected: '外掛程式無法啟動，系統拒絕了這項服務設定（錯誤 {code}）。',
         exitedDuringStartup: '{name} 在啟動後立即結束，目前沒有在執行。',
         statusAvailable: '可安裝',

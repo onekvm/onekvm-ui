@@ -135,7 +135,8 @@ export class BrowserBitrate {
     const received = next.packets - previous.packets
     const lost = Math.max(0, next.lost - previous.lost)
     const loss = lost / Math.max(1, received + lost)
-    const kbps = (next.bytes - previous.bytes) * 8 / elapsed
+    const bytes = next.bytes - previous.bytes
+    const kbps = bytes * 8 / elapsed
     const frames = next.frames - previous.frames
     const emitted = next.emitted - previous.emitted
     const delayMs = emitted > 0 ? (next.delay - previous.delay) * 1000 / emitted : 0
@@ -173,7 +174,13 @@ export class BrowserBitrate {
     // network recovers. Require sustained delivery at the cap, not one IDR.
     this.busy = healthy && rttMs !== null && rttMs <= this.minimumRtt + 10
       && kbps >= this.accepted ? this.busy + 1 : 0
-    this.lowFrames = frames * 1000 / elapsed < 10 ? this.lowFrames + 1 : 0
+    // Some encoders emit a very small repeat picture for each input frame
+    // while over budget. The decoder reports full fps even on a frozen screen.
+    // Only count near-single-packet pictures on a path with no queue growth.
+    const tinyFrames = frames > 0 && received >= frames * 0.75 && received <= frames * 1.25
+      && bytes <= frames * 256 && kbps <= this.accepted / 8
+      && rttMs !== null && rttMs <= this.minimumRtt + 10
+    this.lowFrames = frames * 1000 / elapsed < 10 || tinyFrames ? this.lowFrames + 1 : 0
     const floor = Math.min(300, this.maximum)
     const recovery = Math.min(RECOVERY_KBPS, this.maximum)
     // Wi-Fi retries and a busy host delay or drop packets for a second or two
@@ -190,9 +197,10 @@ export class BrowserBitrate {
       // path: cutting to its idle rate (a static desktop) leaves a cap that the
       // utilization rule below can never raise, and paced keyframes then stall.
       const applicationLimited = !overload && loss < 0.005 && kbps < this.accepted * 0.5
-      // Receiver throughput can include retries. Leave room for retransmits,
-      // repair packets and transient encoder overshoot during a feedback burst.
-      const delivered = !applicationLimited && kbps > floor ? kbps * (overload ? 0.6 : 0.85) : this.accepted * factor
+      // The sender paces at 1.5 times the cap plus a small allowance.
+      // Invert that multiplier so even a burst leaves room for retries
+      // without pushing the encoder deeper into frame skipping.
+      const delivered = !applicationLimited && kbps > floor ? kbps * (overload ? 2 / 3 : 0.85) : this.accepted * factor
       target = Math.max(floor, Math.floor(Math.min(this.accepted * factor, delivered)))
       if (!sustained) target = Math.max(target, Math.min(recovery, this.accepted))
     } else if (this.paced && this.accepted < recovery

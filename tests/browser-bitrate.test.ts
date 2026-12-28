@@ -173,7 +173,7 @@ function playing() {
 // A queue can fill between ICE replies. The NACK counter is cumulative.
 const overload = playing()
 const first = overload.sample(2100, 60, 50, { nackCount: 163, frames: 3, packets: 210 })
-assert.equal(first, 1260, 'leave headroom at the first high loss and feedback burst')
+assert.equal(first, 1400, 'leave headroom at the first high loss and feedback burst')
 assert.equal(overload.modes.at(-1), 0x4f4b4250)
 assert.equal(overload.controller.cap, 10000)
 assert.equal(overload.sample(2000, 60, 180, { nackCount: 230 }), first, 'retry the outstanding cut')
@@ -189,7 +189,7 @@ assert.equal(playing().sample(2100, 60, 50, { nackCount: 104 }), 3000, 'a large 
 assert.equal(playing().sample(2100, 60, 50, { nackCount: 0 }), 3000, 'a counter reset is not a burst')
 assert.equal(playing().sample(2100, 60, 50, { packets: 20, nackCount: 125 }), 3000, 'ignore tiny delivery samples')
 assert.equal(playing().sample(2100, 0, 50, { nackCount: 180 }), 10000, 'NACKs alone do not signal overload')
-assert.equal(playing().sample(2000, 0, 180, { nackCount: 160 }), 1200, 'queue and retries count even after losses are repaired')
+assert.equal(playing().sample(2000, 0, 180, { nackCount: 160 }), 1333, 'queue and retries count even after losses are repaired')
 
 for (const condition of ['idle', 'missing', 'decoder', 'rtt'] as const) {
   const player = playing()
@@ -200,6 +200,22 @@ for (const condition of ['idle', 'missing', 'decoder', 'rtt'] as const) {
       packets: condition === 'missing' ? 0 : 150, decodeMs: condition === 'decoder' ? 40 : 2,
     }), cut, 'no accelerated increase under ' + condition)
   }
+}
+
+// A bitrate-limited encoder can keep producing 60 small P pictures per
+// second, all repeating the previous image. Wait for sustained evidence.
+for (const condition of ['tiny', 'large', 'many packets', 'few packets', 'delay', 'loss', 'busy decoder'] as const) {
+  const player = playing()
+  const cut = player.sample(2100, 60, 50, { nackCount: 163 })
+  player.status(10000, cut)
+  const repeat = () => player.sample(condition === 'large' ? 160 : 80,
+    condition === 'loss' ? 1 : 0, condition === 'delay' ? 79 : 51, {
+      frames: 60, packets: condition === 'many packets' ? 100 : condition === 'few packets' ? 20 : 60,
+      decodeMs: condition === 'busy decoder' ? 40 : 1,
+    })
+  assert.equal(repeat(), cut)
+  assert.equal(repeat(), cut)
+  assert.equal(repeat(), condition === 'tiny' ? cut + 400 : cut, condition)
 }
 
 console.log('browser bitrate policy tests passed')

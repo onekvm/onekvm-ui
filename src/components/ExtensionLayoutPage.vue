@@ -416,6 +416,7 @@ watch(() => props.extension.settings, () => syncDraft())
                     :disabled="property(name)?.readOnly || saving || !settingEnabled(name)"
                   />
                   <n-input-number
+                    placeholder=""
                     v-model:value="qualityPercent"
                     :min="qualityPercentMinimum"
                     :max="qualityPercentMaximum"
@@ -443,6 +444,7 @@ watch(() => props.extension.settings, () => syncDraft())
                   <div v-for="qpName in ['initial_qp', 'min_qp', 'max_qp']" :key="qpName">
                     <span>{{ extensionLocalizedText(property(qpName)?.i18n, currentLanguage, property(qpName)?.title || qpName) }}</span>
                     <n-input-number
+                      placeholder=""
                       :value="numberValue(qpName)"
                       :min="property(qpName)?.minimum"
                       :max="property(qpName)?.maximum"
@@ -472,6 +474,7 @@ watch(() => props.extension.settings, () => syncDraft())
               </div>
               <n-input-number
                 v-else-if="property(name)?.type === 'integer' || property(name)?.type === 'number'"
+                placeholder=""
                 :value="numberValue(name)"
                 :min="property(name)?.minimum"
                 :max="property(name)?.maximum"

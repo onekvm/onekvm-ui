@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import type { ConfigSchema, OneKVMConfig } from '@/api/client'
+import { videoBitrateInRange } from '@/lib/video-bitrate'
 import { videoProtectionOptions } from '@/lib/video-protection'
 import { useVideoCodecSupport } from '@/composables/useVideoCodecSupport'
 import { useTransport } from '@/composables/useTransport'
@@ -252,7 +253,7 @@ function setBitrateBudget(value: number) {
               </n-input-number>
             </div>
             <span v-if="video.codec === 'mjpeg'" class="display-setting-field-hint">{{ qualityDescription }}</span>
-            <span v-else class="display-setting-field-hint">
+            <span v-else-if="videoBitrateInRange(video.h26x.bitrate_kbps, videoBitrateRange)" class="display-setting-field-hint">
               {{ t('settings.advancedSettings.displayPage.bitrateShortHint', 'Busy pictures may briefly go over this ceiling.') }}
               <template v-if="videoBitrateRange">{{ videoBitrateRange.minimum / 1000 }}–{{ videoBitrateRange.maximum / 1000 }} Mbps</template>
               <template v-else>{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</template>

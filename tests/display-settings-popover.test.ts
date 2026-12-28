@@ -137,7 +137,7 @@ const server = await createServer({
     resolveId(id) {
       const key = Object.keys(mocks).find((key) => key === id || (key.startsWith('@/') && id === root + 'src/' + key.slice(2)))
       if (key) return '\0display-fixture:' + key
-      if (id.endsWith('.vue') && !/DisplaySettingsPopover|DisplayConfigStatus/.test(id)) return '\0display-child'
+      if (id.endsWith('.vue') && !/DisplaySettingsPopover|DisplayConfigStatus|VideoBitrateControl|VideoBitrateInput/.test(id)) return '\0display-child'
     },
     load(id) {
       if (id.startsWith('\0display-fixture:')) return mocks[id.slice('\0display-fixture:'.length)]
@@ -158,6 +158,40 @@ async function settle() {
 }
 
 try {
+  const { videoBitrateInRange } = await server.ssrLoadModule('/src/lib/video-bitrate.ts')
+  const range = { minimum: 200, maximum: 4000, step: 100, default: 4000 }
+  for (const value of [undefined, 0, 200, 1500, 3888, 4000]) assert.equal(videoBitrateInRange(value, range), true)
+  for (const value of [-1, 199, 230.5, 4001, 3000000]) assert.equal(videoBitrateInRange(value, range), false)
+  assert.equal(videoBitrateInRange(3000000, undefined), true)
+
+  const { default: Bitrate } = await server.ssrLoadModule('/src/components/VideoBitrateControl.vue')
+  for (const [action, expected] of [[0, 0], [2000, 2000], ['custom', 4000]] as const) {
+    const updates: number[] = []
+    const root = element('root')
+    const app = renderer.createApp(Bitrate, {
+      value: 3000000, range, 'onUpdate:value': (value: number) => updates.push(value),
+    })
+    for (const tag of ['n-select', 'n-input-number']) {
+      app.component(tag, (_, { attrs }) => h(tag, attrs))
+    }
+    app.mount(root)
+    try {
+      const select = find(root, node => node.tag === 'n-select')!
+      assert.equal(select.attrs.value, null)
+      assert.equal(select.attrs.placeholder, '3000 Mbps (out of range)')
+      assert.match(textContent(root), /Choose Automatic or a value between 0.2 and 4 Mbps/)
+      assert.equal(find(root, node => node.tag === 'n-input-number'), undefined)
+      assert.deepEqual(updates, [])
+      const choose = select.attrs['onUpdate:value'] as (value: string | number) => void
+      choose(3000000)
+      assert.deepEqual(updates, [])
+      choose(action)
+      assert.deepEqual(updates, [expected])
+    } finally {
+      app.unmount()
+    }
+  }
+
   const { default: Popover } = await server.ssrLoadModule('/src/components/DisplaySettingsPopover.vue')
   const { videoProtectionOptions } = await server.ssrLoadModule('/src/lib/video-protection.ts')
   const hevc = { video_adaptive_compression_h265: true }

@@ -170,6 +170,8 @@ const en = {
       webrtcFec: 'Adaptive WebRTC FEC',
       webrtcFecTip: 'From the next WebRTC connection, compatible browsers can recover lost video packets. This may use more bandwidth.',
       bitrateBudget: 'Bitrate ceiling',
+      bitrateOutOfRange: '{value} Mbps (out of range)',
+      chooseBitrate: 'Choose Automatic or a value between {min} and {max} Mbps.',
       bitrateHelpTitle: 'About the bitrate ceiling',
       bitrateHelp: 'The ceiling is in Mbps. Still pictures use less, and busy pictures may briefly go over it. Automatic adjusts itself. Choosing a number turns off the picture preset.',
       jpegQualityHelpTitle: 'About JPEG quality',

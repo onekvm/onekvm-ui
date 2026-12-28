@@ -170,6 +170,8 @@ const zh_tw = {
       webrtcFec: 'WebRTC 自適應糾錯',
       webrtcFecTip: '從下次 WebRTC 連線開始，支援糾錯的瀏覽器可復原遺失的視訊封包，可能增加頻寬用量。',
       bitrateBudget: '位元率上限',
+      bitrateOutOfRange: '{value} Mbps（超出範圍）',
+      chooseBitrate: '請選擇自動或 {min}–{max} Mbps 之間的值。',
       bitrateHelpTitle: '位元率上限說明',
       bitrateHelp: '上限單位是 Mbps。靜止畫面會更低，複雜畫面可能短時超過。選「自動」後會自行調整。選定數值會取消畫面預設。',
       jpegQualityHelpTitle: 'JPEG 畫質說明',

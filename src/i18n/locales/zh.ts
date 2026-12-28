@@ -170,6 +170,8 @@ const zh = {
       webrtcFec: 'WebRTC 自适应纠错',
       webrtcFecTip: '从下次 WebRTC 连接开始，支持纠错的浏览器可恢复丢失的视频包，可能增加带宽用量。',
       bitrateBudget: '码率上限',
+      bitrateOutOfRange: '{value} Mbps（超出范围）',
+      chooseBitrate: '请选择自动或 {min}–{max} Mbps 之间的值。',
       bitrateHelpTitle: '码率上限说明',
       bitrateHelp: '上限单位是 Mbps。静止画面会更低，复杂画面可能短时超过。选「自动」后会自行调整。选定数值会取消画面预设。',
       jpegQualityHelpTitle: 'JPEG 画质说明',

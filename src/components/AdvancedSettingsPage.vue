@@ -4,6 +4,7 @@ import SystemUpdateError from './SystemUpdateError.vue'
 import { useAsyncDialog } from '@/composables/useAsyncDialog'
 import { suspendMjpegStreams } from '@/composables/useMJPEGStream'
 import { useTransport } from '@/composables/useTransport'
+import { videoBitrateInRange } from '@/lib/video-bitrate'
 import { normalizeDisplayVideo, saveDisplayConfig, type CheckDisplayConfig, type DisplayConfigCheck } from '@/lib/display-config'
 import { onekvm } from '@/lib/onekvm'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
@@ -242,12 +243,16 @@ const pageMounted = shallowRef(false)
 let settingsAppQuery: MediaQueryList | null = null
 const config = ref<OneKVMConfig | null>(null)
 const schema = ref<ConfigSchema | null>(null)
-const canEditVideo = computed(() => props.canChangeVideo
-  || (!props.embedded && schema.value?.video_settings_writable === true))
+const schemaLoaded = shallowRef(false)
+const canEditVideo = computed(() => props.embedded
+  ? props.canChangeVideo
+  : schema.value?.video_settings_writable ?? props.canChangeVideo)
+const canSaveDisplay = computed(() => canEditVideo.value && schemaLoaded.value && !!config.value
+  && (config.value.video.codec === 'mjpeg'
+    || videoBitrateInRange(config.value.video.h26x.bitrate_kbps, schema.value?.video_bitrate_kbps)))
 const extensions = ref<ExtensionSummary[]>([])
 const extensionDetails = ref<Record<string, ExtensionStatus>>({})
 const extensionsLoaded = ref(false)
-const schemaLoaded = shallowRef(false)
 const extensionsLoading = ref(false)
 const extensionLoading = ref(false)
 const extensionError = ref('')
@@ -1099,9 +1104,9 @@ let configRequest: Promise<void> | null = null
 let networkDNSRequest: Promise<void> | null = null
 let extensionsRequest: Promise<void> | null = null
 
-async function loadSchema() {
-  if (schemaLoaded.value && schema.value) return
+async function loadSchema(refresh = false) {
   if (schemaRequest) return schemaRequest
+  if (!refresh && schemaLoaded.value && schema.value) return
   const request = (async () => {
     try {
       schema.value = await api.getConfigSchema(props.videoSessionId)
@@ -1115,6 +1120,31 @@ async function loadSchema() {
     if (schemaRequest === request) schemaRequest = null
   })
   return request
+}
+
+// A viewer that closes abruptly can retain control until ICE times out.
+// Recheck only the schema so unsaved changes stay in the form. Web status
+// events intentionally omit viewer counts, so bound retries to startup.
+let displayRetry: number | undefined
+function stopDisplayRetry() {
+  window.clearTimeout(displayRetry)
+  displayRetry = undefined
+}
+
+function refreshDisplayAccess(attempt = 0) {
+  stopDisplayRetry()
+  void loadSchema(true).then(() => {
+    const delay = [750, 3000, 8000][attempt]
+    if (!props.embedded && delay !== undefined && pageMounted.value && paneSection.value === 'display'
+      && schema.value?.video_settings_writable === false && displayRetry === undefined) {
+      displayRetry = window.setTimeout(() => refreshDisplayAccess(attempt + 1), delay)
+    }
+  })
+}
+
+function reloadDisplay() {
+  refreshDisplayAccess()
+  void load()
 }
 
 async function loadConfigData() {
@@ -1226,7 +1256,9 @@ function sectionNeedsExtensions(value: Section) {
 
 function ensureSectionData(value: Section) {
   if (!sectionNeedsConfig(value)) loading.value = false
-  if (sectionNeedsSchema(value)) void loadSchema()
+  stopDisplayRetry()
+  if (value === 'display' && !props.embedded) refreshDisplayAccess()
+  else if (sectionNeedsSchema(value)) void loadSchema()
   if (sectionNeedsConfig(value)) void load()
   if (value === 'network') {
     void loadNetworkDNS()
@@ -1552,7 +1584,7 @@ async function retryDisplayCheck() {
 }
 
 async function saveDisplay() {
-  if (!config.value || saving.value || !canEditVideo.value) return
+  if (!config.value || saving.value || !canSaveDisplay.value) return
   saving.value = true
   pendingDisplayCheck.value = undefined
   try {
@@ -1930,6 +1962,8 @@ onMounted(() => {
 	}, 1000)
 })
 onBeforeUnmount(() => {
+  pageMounted.value = false
+  stopDisplayRetry()
   window.removeEventListener('onekvm:extensions-changed', onExtensionsChanged)
   window.removeEventListener('onekvm-themechange', applyPluginFrameTheme)
   settingsAppQuery?.removeEventListener('change', syncSettingsAppLayout)
@@ -2154,8 +2188,8 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   :supports-color-range="schema ? schema.capabilities?.video_color_range === true : undefined"
                 />
                 <footer class="advanced-settings-actions display-settings-actions">
-                  <n-button :disabled="saving" @click="load">{{ t('common.refresh', 'Reload') }}</n-button>
-                  <n-button type="primary" :loading="saving" :disabled="!canEditVideo" @click="saveDisplay">
+                  <n-button :disabled="saving" @click="reloadDisplay">{{ t('common.refresh', 'Reload') }}</n-button>
+                  <n-button type="primary" :loading="saving" :disabled="!canSaveDisplay" @click="saveDisplay">
                     <template #icon><Save /></template>
                     {{ t('common.save', 'Save') }}
                   </n-button>

@@ -2338,6 +2338,8 @@ const en = {
         uninstallDeleteData: 'Delete plugin data',
         uninstallLabel: 'Uninstall {name}',
         configured: 'Configured',
+        rustdeskEnableIdle: 'Enable RustDesk with the service off?',
+        enablePluginOnly: 'Enable plugin only',
         rustdeskRequireAuth: 'Turn on Require password for remote RustDesk access.',
         rustdeskPasswordLength: 'Enter a non-blank RustDesk password of 6–64 bytes.',
         willBeCleared: 'Will be cleared',

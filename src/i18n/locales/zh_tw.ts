@@ -2342,6 +2342,8 @@ const zh_tw = {
         uninstallDeleteData: '刪除外掛資料',
         uninstallLabel: '解除安裝 {name}',
         configured: '已設定',
+        rustdeskEnableIdle: '啟用 RustDesk 外掛程式並保持服務關閉？',
+        enablePluginOnly: '僅啟用外掛程式',
         rustdeskRequireAuth: '遠端使用 RustDesk 時，請開啟「要求密碼」。',
         rustdeskPasswordLength: '請輸入 6–64 位元組的 RustDesk 密碼，不能全為空白字元。',
         willBeCleared: '儲存後清除',

@@ -97,6 +97,7 @@ const storageRequired = simplified.translation.settings.plugins.installationSpac
   .replace('{required}', '8192').replace('{available}', '4096')
 let installStatus = 'space'
 const fixture = {
+  dialog: {} as { warning?: (options: { onPositiveClick: () => Promise<void> }) => void },
   APIError,
   components: fixtureComponents,
   card: defineComponent({ setup(_, { slots }) { return () => h('card', [slots.default?.(), slots.footer?.()]) } }),
@@ -207,7 +208,7 @@ const mocks: Record<string, string> = {
   '@/extensions/toolboxRuntime': 'export const loadExtensionTool=async()=>({component:globalThis.__extensionViewFixture.tool,dispose(){}})',
   '@/extensions/independentWindows': 'export const registerIndependentWindowHost=()=>()=>{}',
   '@/composables/useToolbox': 'export const useToolboxContext=()=>({registerActions:()=>()=>{},finishOpening(){}})',
-  '@/composables/useAsyncDialog': 'export const useAsyncDialog=()=>({})',
+  '@/composables/useAsyncDialog': 'export const useAsyncDialog=()=>globalThis.__extensionViewFixture.dialog',
   '@/composables/useOverlayMount': 'export const useOverlayMount=()=>null',
   '@/composables/useUninstallExtension': 'export const uninstallExtension=async()=>true, uninstallDialog=globalThis.__extensionViewFixture.uninstallDialog, settleUninstall=()=>{}',
   '@/composables/useCloudServices': 'export const useCloudServices=()=>globalThis.__extensionViewFixture.cloud',
@@ -390,6 +391,72 @@ try {
       await interact(root, fixture.translate('settings.plugins.startService', 'Start'))
       assert.equal(notices.at(-1), forbidden)
     })
+  })
+
+  await test('RustDesk shortcuts check current access settings and keep a stopped service stopped on refusal', async () => {
+    const rustdesk = { ...plugin, id: 'rustdesk', name: 'RustDesk', has_page: true }
+    const row = { id: 'extension.rustdesk.server', kind: 'extension', provider_id: 'rustdesk',
+      name: 'RustDesk', actions: ['start', 'stop'], running: false, enabled: true }
+    const settings = { service_enabled: false, access_control_enabled: true, listen_address: '0.0.0.0' }
+    const detail = { ...rustdesk, services: [row], settings, secrets_configured: [] as string[] }
+    const original = { ...fixture.api }
+    const calls: unknown[][] = []
+    const routes: string[] = []
+    const oldServices = getServices
+    getServices = async () => [row]
+    Object.assign(globalThis, { window: settingsWindow() })
+    Object.assign(fixture.api, {
+      getExtension: async () => detail,
+      serviceAction: async (...args: unknown[]) => { calls.push(args) },
+    })
+    try {
+      await withView('ExtensionServiceRecovery', { extension: detail }, async root => {
+        await interact(root, fixture.translate('settings.plugins.startService', 'Start'))
+        assert.equal(notices.at(-1), simplified.translation.settings.plugins.rustdeskPasswordLength)
+        assert.deepEqual(calls, [])
+      })
+      await withView('ServicesPage', {
+        extensions: [rustdesk], onNavigate: (route: string) => routes.push(route),
+      }, async root => {
+        const start = fixture.translate('settings.advancedSettings.servicesPage.start', 'Start') + ' RustDesk'
+        await interact(root, start)
+        assert.deepEqual(routes, ['plugins/rustdesk'])
+        assert.deepEqual(calls, [])
+        detail.secrets_configured = ['/password']
+        await interact(root, start)
+        assert.deepEqual(calls, [[row.id, 'start']])
+      })
+    } finally {
+      Object.assign(fixture.api, original)
+      getServices = oldServices
+      Reflect.deleteProperty(globalThis, 'window')
+    }
+  })
+
+  await test('enabling RustDesk with legacy remote settings requires consent to leave the service off', async () => {
+    const rustdesk = { ...plugin, id: 'rustdesk', name: 'RustDesk', enabled: false, kind: 'protocol' }
+    const settings = { service_enabled: true, access_control_enabled: false, listen_address: '0.0.0.0' }
+    const original = { ...fixture.api }
+    const updates: unknown[][] = []
+    let confirm: (() => Promise<void>) | undefined
+    fixture.dialog.warning = options => { confirm = options.onPositiveClick }
+    Object.assign(fixture.api, {
+      getExtension: async () => ({ ...rustdesk, settings }),
+      getExtensions: async () => [rustdesk],
+      updateExtension: async (...args: unknown[]) => { updates.push(args) },
+    })
+    try {
+      await withView('ExtensionManager', { active: true, catalog: [rustdesk] }, async root => {
+        await interact(root, fixture.translate('settings.plugins.enable', 'Enable'))
+        assert.deepEqual(updates, [])
+        assert.ok(confirm)
+        await confirm()
+        assert.deepEqual(updates, [['rustdesk', { enabled: true, settings: { service_enabled: false } }]])
+      })
+    } finally {
+      delete fixture.dialog.warning
+      Object.assign(fixture.api, original)
+    }
   })
 
   await test('cloud package preparation, start and stop display localized failures', async () => {

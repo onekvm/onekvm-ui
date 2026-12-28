@@ -6,6 +6,7 @@ import { useMessage } from 'naive-ui'
 import { api, extensionTranslation, type ExtensionSummary, type ManagedService } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { brandPluginIconUrl, namedPluginIcon } from '@/lib/plugin-icons'
+import { rustdeskAccessMessage, rustdeskActivationError } from '@/lib/rustdesk-settings'
 import { bareHttpErrorStatus, extensionHostErrorText, hasExtensionHostErrorPrefix } from '@/lib/extension-host-error'
 
 import OneKVMServiceSettingsDrawer from './OneKVMServiceSettingsDrawer.vue'
@@ -102,11 +103,20 @@ type ServiceAction = 'start' | 'stop' | 'restart' | 'enable' | 'disable'
 async function perform(service: ManagedService, action: ServiceAction) {
   busy.value = `${service.id}:${action}`
   const previous = { running: service.running, enabled: service.enabled }
-  if (action === 'enable') service.enabled = true
-  if (action === 'disable') service.enabled = false
-  if (action === 'start') service.running = true
-  if (action === 'stop') service.running = false
   try {
+    if (service.kind === 'extension' && service.provider_id === 'rustdesk' &&
+        (action === 'start' || action === 'restart' || action === 'enable')) {
+      const reason = rustdeskActivationError(await api.getExtension(service.provider_id), action)
+      if (reason) {
+        message.error(rustdeskAccessMessage(reason, t))
+        emit('navigate', 'plugins/rustdesk')
+        return
+      }
+    }
+    if (action === 'enable') service.enabled = true
+    if (action === 'disable') service.enabled = false
+    if (action === 'start') service.running = true
+    if (action === 'stop') service.running = false
     await api.serviceAction(service.id, action)
     const success = {
       start: ['started', 'Service started'],

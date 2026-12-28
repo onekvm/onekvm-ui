@@ -2337,6 +2337,8 @@ const zh = {
         uninstallDeleteData: '删除插件数据',
         uninstallLabel: '卸载 {name}',
         configured: '已配置',
+        rustdeskEnableIdle: '启用 RustDesk 插件并保持服务关闭？',
+        enablePluginOnly: '仅启用插件',
         rustdeskRequireAuth: '远程使用 RustDesk 时，请启用密码鉴权。',
         rustdeskPasswordLength: '请输入 6–64 字节的 RustDesk 密码，不能全为空白字符。',
         willBeCleared: '保存后清除',

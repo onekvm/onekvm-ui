@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Play } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
+import { rustdeskAccessMessage, rustdeskActivationError } from '@/lib/rustdesk-settings'
 
 import { api, extensionTranslation, type ExtensionService, type ExtensionStatus } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
@@ -25,6 +26,13 @@ function serviceName(service: ExtensionService) {
 async function start(service: ExtensionService) {
   busy.value = service.id
   try {
+    if (props.extension.id === 'rustdesk') {
+      const reason = rustdeskActivationError(await api.getExtension(props.extension.id), 'start')
+      if (reason) {
+        message.error(rustdeskAccessMessage(reason, t))
+        return
+      }
+    }
     await api.serviceAction(`extension.${props.extension.id}.${service.id}`, 'start')
     emit('updated', await api.getExtension(props.extension.id))
   } catch (reason) {

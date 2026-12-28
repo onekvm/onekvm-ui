@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { rustdeskAccessError } from '../src/lib/rustdesk-settings.ts'
+import { rustdeskAccessError, rustdeskActivationError } from '../src/lib/rustdesk-settings.ts'
 
 const remote = { service_enabled: true, listen_address: '0.0.0.0', access_control_enabled: false }
 
@@ -24,10 +24,24 @@ test('password-free RustDesk is local direct access only', () => {
 test('credentials are checked in bytes unless an existing password is left untouched', () => {
   const secured = { ...remote, access_control_enabled: true }
   assert.equal(rustdeskAccessError(secured, true), undefined)
-  for (const password of ['', '      ', 'abcde', '字'.repeat(22), 'x'.repeat(65)]) {
+  assert.equal(rustdeskAccessError({ ...secured, listen_address: '::1', access_control_enabled: null }, false), 'password')
+  for (const password of ['', '      ', '\u0085'.repeat(3), 'abcde', '字'.repeat(22), 'x'.repeat(65)]) {
     assert.equal(rustdeskAccessError({ ...secured, password }, false), 'password')
   }
   for (const password of ['两字', 'a'.repeat(6), 'b'.repeat(64)]) {
     assert.equal(rustdeskAccessError({ ...secured, password }, false), undefined)
   }
+})
+
+test('enabling RustDesk can keep its service off, but starting it checks the saved access settings', () => {
+  const settings = { ...remote, service_enabled: false }
+  assert.equal(rustdeskActivationError({ settings }, 'enable'), undefined)
+  assert.equal(rustdeskActivationError({ settings: remote }, 'enable'), 'authentication')
+  for (const action of ['start', 'restart'] as const) {
+    assert.equal(rustdeskActivationError({ settings }, action), 'authentication')
+    const secured = { settings: { ...settings, access_control_enabled: true } }
+    assert.equal(rustdeskActivationError(secured, action), 'password')
+    assert.equal(rustdeskActivationError({ ...secured, secrets_configured: ['/password'] }, action), undefined)
+  }
+  assert.equal(settings.service_enabled, false)
 })

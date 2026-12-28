@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RefreshCw, Save, X } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
-import { rustdeskAccessError } from '@/lib/rustdesk-settings'
+import { rustdeskAccessError, rustdeskAccessMessage } from '@/lib/rustdesk-settings'
 
 import {
   api,
@@ -299,9 +299,7 @@ function kindLabel(kind: string) {
 const accessWarning = computed(() => {
   if (props.extension.id !== 'rustdesk') return ''
   const reason = rustdeskAccessError(draft, secretConfigured('password') && !secretTouched.password)
-  if (reason === 'authentication') return t('settings.plugins.rustdeskRequireAuth', 'Turn on Require password for remote RustDesk access.')
-  if (reason === 'password') return t('settings.plugins.rustdeskPasswordLength', 'Enter a non-blank RustDesk password of 6–64 bytes.')
-  return ''
+  return rustdeskAccessMessage(reason, t)
 })
 
 async function save() {
@@ -518,6 +516,7 @@ watch(() => props.extension.settings, () => syncDraft())
                 v-else
                 :value="textValue(name)"
                 autocomplete="off"
+                placeholder=""
                 :maxlength="property(name)?.maxLength"
                 :disabled="property(name)?.readOnly || saving || !settingEnabled(name)"
                 @update:value="(value: string) => draft[name] = value"

@@ -85,6 +85,8 @@ Object.assign(globalThis, {
   localStorage: { getItem: () => null },
   fetch: async (url: string, options: RequestInit) => {
     switch (new URL(url).pathname) {
+      case '/api/extension-pages/video/1/layout.json':
+        return Response.json({ sections: [{ title: 'Video', settings: ['bitrate_kbps'] }] })
       case '/api/config':
         if (options.method === 'PATCH') {
           calls.push('PATCH')
@@ -137,7 +139,7 @@ const server = await createServer({
     resolveId(id) {
       const key = Object.keys(mocks).find((key) => key === id || (key.startsWith('@/') && id === root + 'src/' + key.slice(2)))
       if (key) return '\0display-fixture:' + key
-      if (id.endsWith('.vue') && !/DisplaySettingsPopover|DisplayConfigStatus|VideoBitrateControl|VideoBitrateInput/.test(id)) return '\0display-child'
+      if (id.endsWith('.vue') && !/DisplaySettingsPopover|ExtensionLayoutPage|DisplayConfigStatus|VideoBitrateControl|VideoBitrateInput/.test(id)) return '\0display-child'
     },
     load(id) {
       if (id.startsWith('\0display-fixture:')) return mocks[id.slice('\0display-fixture:'.length)]
@@ -163,6 +165,34 @@ try {
   for (const value of [undefined, 0, 200, 1500, 3888, 4000]) assert.equal(videoBitrateInRange(value, range), true)
   for (const value of [-1, 199, 230.5, 4001, 3000000]) assert.equal(videoBitrateInRange(value, range), false)
   assert.equal(videoBitrateInRange(3000000, undefined), true)
+
+  const { default: ExtensionLayoutPage } = await server.ssrLoadModule('/src/components/ExtensionLayoutPage.vue')
+  for (const [value, maximum, expected] of [
+    [4001, 4000, 'warning'],
+    [1500, undefined, 'unavailable'],
+    [1500, 4000, 'range'],
+  ] as const) {
+    const root = element('root')
+    const app = renderer.createApp(ExtensionLayoutPage, {
+      extension: {
+        id: 'video', version: '1', page: { renderer: 'layout', entrypoint: 'layout.json' },
+        video: { settings: 'all' }, settings: { bitrate_kbps: value },
+        settings_schema: { properties: { bitrate_kbps: { type: 'integer', minimum: 200, maximum } } },
+      },
+    })
+    const tags = ['n-spin', 'n-alert', 'n-select', 'n-button', 'n-tooltip', 'n-switch', 'n-slider', 'n-input-number', 'n-input']
+    for (const tag of tags) app.component(tag, fixture.group)
+    app.mount(root)
+    try {
+      await settle()
+      const text = textContent(root)
+      assert.equal(text.includes('Choose Automatic or a value between 0.2 and 4 Mbps'), expected === 'warning', text)
+      assert.equal(text.includes('This device does not report a configurable bitrate range.'), expected === 'unavailable', text)
+      assert.equal(text.includes('0.2–4 Mbps'), expected === 'range', text)
+    } finally {
+      app.unmount()
+    }
+  }
 
   const { default: Bitrate } = await server.ssrLoadModule('/src/components/VideoBitrateControl.vue')
   for (const [action, expected] of [[0, 0], [2000, 2000], ['custom', 4000]] as const) {

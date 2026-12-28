@@ -464,7 +464,7 @@ watch(() => props.extension.settings, () => syncDraft())
                   {{ t('settings.advancedSettings.displayPage.deviceBitrateRange', 'Configurable ceiling range:') }}
                   {{ videoBitrateRange.minimum / 1000 }}–{{ videoBitrateRange.maximum / 1000 }} Mbps
                 </span>
-                <span v-else class="video-setting-hint">{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</span>
+                <span v-else-if="!videoBitrateRange" class="video-setting-hint">{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</span>
               </div>
               <n-input-number
                 v-else-if="property(name)?.type === 'integer' || property(name)?.type === 'number'"

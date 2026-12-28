@@ -8,6 +8,18 @@ test('RustDesk can stay off while the user configures access', () => {
   assert.equal(rustdeskAccessError({ ...remote, service_enabled: false }, false), undefined)
 })
 
+test('a stopped RustDesk service can clear a password but cannot store a bad replacement', () => {
+  const idle = { ...remote, service_enabled: false, access_control_enabled: true }
+  assert.equal(rustdeskAccessError(idle, true), undefined)
+  for (const password of ['', '两字']) {
+    assert.equal(rustdeskAccessError({ ...idle, password }, false), undefined)
+  }
+  for (const password of ['short', '      ', '字'.repeat(22)]) {
+    assert.equal(rustdeskAccessError({ ...idle, password }, false), 'password')
+    assert.equal(rustdeskAccessError({ ...idle, access_control_enabled: false, password }, false), 'password')
+  }
+})
+
 test('password-free RustDesk is local direct access only', () => {
   for (const listen_address of ['0.0.0.0', '::', '192.0.2.1', '127.1', '127.0.0.999', 'localhost', '::ffff:127.0.0.1']) {
     assert.equal(rustdeskAccessError({ ...remote, listen_address }, true), 'authentication')

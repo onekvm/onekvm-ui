@@ -18,16 +18,17 @@ export function rustdeskAccessError(
   draft: Record<string, ExtensionSettingValue>,
   keepStoredPassword: boolean,
 ): 'authentication' | 'password' | undefined {
-  if (!draft.service_enabled) return
-  if (draft.access_control_enabled === false) {
-    if (!isLoopback(draft.listen_address) || draft.use_official_id_server ||
-        hasText(draft.rendezvous_server) || hasText(draft.relay_server)) {
-      return 'authentication'
-    }
-    return
+  const requirePassword = draft.access_control_enabled !== false
+  if (draft.service_enabled && !requirePassword &&
+      (!isLoopback(draft.listen_address) || draft.use_official_id_server ||
+        hasText(draft.rendezvous_server) || hasText(draft.relay_server))) {
+    return 'authentication'
   }
-  if (keepStoredPassword) return
+  // A new password is redacted on the next read. Validate it before storing
+  // it, even when the user is configuring access with the service stopped.
   const password = typeof draft.password === 'string' ? draft.password : ''
+  if (keepStoredPassword) return
+  if (!password) return draft.service_enabled && requirePassword ? 'password' : undefined
   const length = new TextEncoder().encode(password).length
   if (!hasText(password) || length < 6 || length > 64) return 'password'
 }

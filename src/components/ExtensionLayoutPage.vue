@@ -129,6 +129,8 @@ function conditionMatches(condition: ExtensionSettingProperty['enabled_when']) {
 }
 
 function settingEnabled(name: string) {
+  // The user can still correct or clear a replacement typed before turning off authentication.
+  if (props.extension.id === 'rustdesk' && name === 'password' && secretTouched[name] && draft[name]) return true
   const condition = property(name)?.enabled_when
   return !condition || conditionMatches(condition)
 }

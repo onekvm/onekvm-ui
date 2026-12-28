@@ -152,13 +152,14 @@ export class BrowserBitrate {
     // NACKs are messages (possibly repeated), not a count of missing packets.
     const nacks = next.nacks !== null && previous.nacks !== null ? next.nacks - previous.nacks : 0
     const overload = (severeLoss || queued) && received >= 64 && nacks >= Math.max(8, received * 0.08)
+    const repairDelay = nacks > 0 && rttMs !== null && rttMs > this.minimumRtt + 10
     // Decoder load/freeze alone is not evidence of a bandwidth bottleneck.
     const pressure = lossPressure || queued || (delayMs > 100 && loss >= 0.005)
     const healthy = !pressure && received > 0 && loss < 0.005 && this.decodeMs < 25
     // Retry lost or throttled cuts, but never insist on an unconfirmed
     // increase when the evidence that justified it is gone.
     if (this.pending !== null) {
-      if (this.pending < this.accepted || healthy) {
+      if (this.pending < this.accepted || (healthy && (this.probeBase === 0 || !repairDelay))) {
         this.send(this.pending)
         return
       }
@@ -214,7 +215,10 @@ export class BrowserBitrate {
       // without pushing the encoder deeper into frame skipping.
       const delivered = !applicationLimited && kbps > floor ? kbps * (overload ? 2 / 3 : 0.85) : this.accepted * factor
       target = Math.max(floor, Math.floor(Math.min(this.accepted * factor, delivered)))
-      if (!sustained) target = Math.max(target, Math.min(recovery, this.accepted))
+      // A previous burst may still inflate ICE RTT after the encoder
+      // falls idle. Wait for actual loss or renewed delivery before cutting
+      // an already constrained stream again.
+      if (!sustained || applicationLimited) target = Math.max(target, Math.min(recovery, this.accepted))
     } else if (this.paced && this.accepted < recovery
       && (this.lowFrames >= 3 || this.busy >= 3) && this.clean >= 3 && next.time - this.lastChange >= 3000) {
       // A small sender budget can stall whole GOPs even on a recovered path.
@@ -227,7 +231,8 @@ export class BrowserBitrate {
     // arriving, make a smaller probe below the recovery ceiling.
     const probing = this.paced && target > this.accepted && this.accepted < recovery
     if (probing && nacks > 0) {
-      target = Math.min(target, Math.ceil(this.accepted + Math.max(100, this.accepted * 0.08)))
+      target = repairDelay ? this.accepted
+        : Math.min(target, Math.ceil(this.accepted + Math.max(100, this.accepted * 0.08)))
     }
     if (target !== this.accepted) {
       this.probeBase = probing ? this.accepted : 0

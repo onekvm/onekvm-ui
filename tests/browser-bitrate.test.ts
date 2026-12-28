@@ -257,4 +257,39 @@ assert.equal(moved.player.sample(2100, 0, 55, { route: 'wifi', nackCount: 178 })
 assert.equal(moved.player.sample(2100, 0, 150, { route: 'wifi', nackCount: 183 }), moved.probe,
   'a different route did not participate in the probe')
 
+// An encoder can switch to tiny skip pictures while the latest ICE reply
+// still reflects the preceding burst. Do not cut again on stale RTT alone.
+const draining = playing()
+const high = draining.sample(2417, 60, 50, { nackCount: 163 })
+assert.equal(high, 1611)
+draining.status(10000, high)
+assert.equal(draining.sample(2100, 0, 182, { nackCount: 170 }), high)
+const lower = draining.sample(2100, 0, 182, { nackCount: 200 })
+assert.equal(lower, 1208)
+draining.status(10000, lower)
+for (const nackCount of [202, 204, 206, 208]) {
+  assert.equal(draining.sample(80, 0, 118, { packets: 60, nackCount }), lower,
+    'an idle stream with lingering RTT must not ratchet down to 906')
+}
+assert.ok(draining.sample(500, 50, 130, { nackCount: 270 }) < 500,
+  'renewed heavy loss must still cut an underused cap')
+
+// A modest RTT increase alone does not indicate overload. With continued
+// retries it is enough to defer another probe, including a pending one.
+const repairDelay = playing()
+const limited = repairDelay.sample(2100, 60, 50, { nackCount: 163 })
+repairDelay.status(10000, limited)
+for (const nackCount of [168, 173, 178, 183, 188, 193]) {
+  assert.equal(repairDelay.sample(2100, 0, 83, { nackCount }), limited,
+    'the normal five-interval increase must also respect delayed repairs')
+}
+const smallStep = repairDelay.sample(2100, 0, 53, { nackCount: 198 })
+assert.equal(smallStep, 1512)
+assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), limited,
+  'cancel a still-unconfirmed increase if repairs slow down')
+assert.equal(repairDelay.controller.cap, limited)
+for (let i = 0; i < 3; i++) assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), limited)
+assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), 1600,
+  'moderate RTT drift alone does not block recovery')
+
 console.log('browser bitrate policy tests passed')

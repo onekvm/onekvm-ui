@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { Play } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
+import { checkExtensionActivation } from '@/lib/extension-activation'
 
 import { api, extensionTranslation, type ExtensionService, type ExtensionStatus } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
@@ -25,8 +26,15 @@ function serviceName(service: ExtensionService) {
 async function start(service: ExtensionService) {
   busy.value = service.id
   try {
-    await api.serviceAction(`extension.${props.extension.id}.${service.id}`, 'start')
-    emit('updated', await api.getExtension(props.extension.id))
+    const extension = props.extension
+    const reason = await checkExtensionActivation(extension, 'start')
+    if (reason) {
+      message.error(reason)
+      return
+    }
+    await api.serviceAction(`extension.${extension.id}.${service.id}`, 'start')
+    const detail = await api.getExtension(extension.id)
+    if (extension.id === props.extension.id) emit('updated', detail)
   } catch (reason) {
     message.error(extensionHostErrorText(reason, t, id =>
       id === props.extension.id ? extensionTranslation(props.extension, currentLanguage.value).name : id))

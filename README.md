@@ -120,6 +120,9 @@ OneKVM extensions may expose:
 - host-rendered layout pages backed by their settings schema; or
 - trusted Vue pages that reuse the host Vue and Naive UI runtimes.
 
+Layout pages can declare [service access checks](docs/extension-service-access-v1.md)
+for settings, plugin activation and service controls.
+
 See [Extension Vue Page API v1](docs/extension-vue-page-v1.md) for the trusted
 Vue contract. Extension pages must remain scoped to their own assets, settings,
 routes, and declared controller methods.

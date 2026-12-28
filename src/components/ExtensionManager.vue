@@ -18,6 +18,8 @@ import { uninstallDialog, uninstallExtension } from '@/composables/useUninstallE
 import { currentLanguage, t } from '@/i18n/runtime'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { pluginIcon } from '@/lib/plugin-icons'
+import { useAsyncDialog } from '@/composables/useAsyncDialog'
+import { checkExtensionActivation } from '@/lib/extension-activation'
 import ExtensionDetailsModal from './ExtensionDetailsModal.vue'
 import ExtensionPermissionList from './ExtensionPermissionList.vue'
 import InstallEnableOption from './InstallEnableOption.vue'
@@ -38,6 +40,7 @@ type ExtensionDraft = {
 }
 
 const message = useMessage()
+const dialog = useAsyncDialog()
 const extensions = ref<ExtensionSummary[]>([])
 const details = reactive<Record<string, ExtensionStatus>>({})
 const drafts = reactive<Record<string, ExtensionDraft>>({})
@@ -384,8 +387,36 @@ async function setEnabled(status: ExtensionSummary, enabled: boolean) {
 			return
 		}
 	}
+  const key = `${status.id}:toggle`
+  if (enabled) {
+    busy.value = key
+    try {
+      const reason = await checkExtensionActivation(status, 'enable')
+      if (reason) {
+        // A disabled plugin has no settings page. Offer a way to configure it
+        // without starting the previously enabled listener.
+        dialog.warning({
+          title: replace(t('settings.plugins.enableIdle', 'Enable {name} with the service off?'), { name: extensionName(status) }),
+          content: reason,
+          positiveText: t('settings.plugins.enablePluginOnly', 'Enable plugin only'),
+          negativeText: t('common.cancel', 'Cancel'),
+          onPositiveClick: () => execute(
+            key,
+            () => api.updateExtension(status.id, { enabled: true, settings: { service_enabled: false } }),
+            t('settings.plugins.enabledMessage', 'Plugin enabled'),
+          ),
+        })
+        return
+      }
+    } catch (error) {
+      message.error(extensionErrorMessage(error))
+      return
+    } finally {
+      busy.value = ''
+    }
+  }
   await execute(
-    `${status.id}:toggle`,
+    key,
     () => api.extensionAction(status.id, enabled ? 'enable' : 'disable'),
     enabled
       ? t('settings.plugins.enabledMessage', 'Plugin enabled')

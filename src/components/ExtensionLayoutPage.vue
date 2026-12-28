@@ -3,6 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RefreshCw, Save, X } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
+import { serviceAccessFor } from '@/lib/extension-activation'
+import { accessWarning, isLoopback, passwordRequired, type ServiceAccess } from '@/lib/extension-service-access'
 
 import {
   api,
@@ -32,6 +34,8 @@ const emit = defineEmits<{ updated: [value: ExtensionStatus] }>()
 
 const message = useMessage()
 const layout = ref<ExtensionLayout | null>(null)
+const access = ref<ServiceAccess>()
+let loadRequest = 0
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -86,22 +90,29 @@ async function reload() {
 }
 
 async function load() {
+  const request = ++loadRequest
+  const extension = props.extension
   loading.value = true
   error.value = ''
+  layout.value = null
+  access.value = undefined
   try {
-    const needsNetworkAddresses = Object.values(props.extension.settings_schema.properties || {})
+    const needsNetworkAddresses = Object.values(extension.settings_schema.properties || {})
       .some(({ format }) => format === 'network-address')
-    const [loadedLayout, loadedInterfaces] = await Promise.all([
-      api.getExtensionLayout(props.extension),
+    const [loadedLayout, loadedAccess, loadedInterfaces] = await Promise.all([
+      api.getExtensionLayout(extension),
+      serviceAccessFor(extension),
       needsNetworkAddresses ? api.getNetworkInterfaces().catch(() => []) : Promise.resolve([]),
     ])
+    if (request !== loadRequest) return
     layout.value = loadedLayout
+    access.value = loadedAccess
     networkInterfaces.value = loadedInterfaces
     syncDraft()
   } catch (reason) {
-    error.value = hostError(reason)
+    if (request === loadRequest) error.value = hostError(reason)
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
@@ -128,11 +139,14 @@ function conditionMatches(condition: ExtensionSettingProperty['enabled_when']) {
 }
 
 function settingEnabled(name: string) {
+  // The user can still correct or clear a replacement typed before turning off authentication.
+  if (access.value?.password === name && secretTouched[name] && draft[name]) return true
   const condition = property(name)?.enabled_when
   return !condition || conditionMatches(condition)
 }
 
 function settingRequired(name: string) {
+  if (access.value?.password === name && passwordRequired(access.value, draft)) return true
   return conditionMatches(property(name)?.required_when)
 }
 
@@ -294,8 +308,18 @@ function kindLabel(kind: string) {
   return kind
 }
 
+const accessError = computed(() => {
+  const warning = accessWarning(access.value, draft, props.extension.secrets_configured, secretTouched)
+  return warning ? extensionLocalizedText(warning, currentLanguage.value, warning.default) : ''
+})
+const addressNotice = computed(() => {
+  const policy = access.value
+  if (!policy?.addressNotice || isLoopback(draft[policy.address])) return ''
+  return extensionLocalizedText(policy.addressNotice, currentLanguage.value, policy.addressNotice.default)
+})
+
 async function save() {
-  if (!layout.value) return
+  if (!layout.value || !conditionalSettingsValid.value || saving.value) return
   const settings: Record<string, ExtensionSettingValue> = {}
   for (const section of layout.value.sections) {
     for (const name of section.settings) {
@@ -320,7 +344,7 @@ async function save() {
 }
 
 const documentColumns = computed(() => layout.value?.columns || 1)
-const conditionalSettingsValid = computed(() => Object.entries(props.extension.settings_schema.properties || {})
+const conditionalSettingsValid = computed(() => !accessError.value && Object.entries(props.extension.settings_schema.properties || {})
   .every(([name, field]) => {
     if (!settingRequired(name)) return true
     if (field.format === 'password' && secretConfigured(name) && !secretTouched[name]) return true
@@ -406,6 +430,7 @@ watch(() => props.extension.settings, () => syncDraft())
                     :disabled="property(name)?.readOnly || saving || !settingEnabled(name)"
                   />
                   <n-input-number
+                    placeholder=""
                     v-model:value="qualityPercent"
                     :min="qualityPercentMinimum"
                     :max="qualityPercentMaximum"
@@ -433,6 +458,7 @@ watch(() => props.extension.settings, () => syncDraft())
                   <div v-for="qpName in ['initial_qp', 'min_qp', 'max_qp']" :key="qpName">
                     <span>{{ extensionLocalizedText(property(qpName)?.i18n, currentLanguage, property(qpName)?.title || qpName) }}</span>
                     <n-input-number
+                      placeholder=""
                       :value="numberValue(qpName)"
                       :min="property(qpName)?.minimum"
                       :max="property(qpName)?.maximum"
@@ -462,6 +488,7 @@ watch(() => props.extension.settings, () => syncDraft())
               </div>
               <n-input-number
                 v-else-if="property(name)?.type === 'integer' || property(name)?.type === 'number'"
+                placeholder=""
                 :value="numberValue(name)"
                 :min="property(name)?.minimum"
                 :max="property(name)?.maximum"
@@ -508,13 +535,18 @@ watch(() => props.extension.settings, () => syncDraft())
                 v-else
                 :value="textValue(name)"
                 autocomplete="off"
+                placeholder=""
                 :maxlength="property(name)?.maxLength"
                 :disabled="property(name)?.readOnly || saving || !settingEnabled(name)"
                 @update:value="(value: string) => draft[name] = value"
               />
+              <small v-if="access?.address === name && addressNotice" class="extension-layout-copy">{{ addressNotice }}</small>
             </component>
           </div>
         </section>
+        <n-alert v-if="accessError" class="access-warning" type="warning" :show-icon="false" role="alert">
+          {{ accessError }}
+        </n-alert>
         <footer>
           <n-tooltip>
             <template #trigger>
@@ -585,6 +617,7 @@ watch(() => props.extension.settings, () => syncDraft())
 .video-custom-qp-grid > div { display: grid; gap: 6px; min-width: 0; }
 .video-custom-qp-grid span { color: var(--muted-foreground); font-size: 11px; }
 .secret-field { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; gap: 4px; }
+.access-warning { grid-column: 1 / -1; margin-top: 12px; }
 .extension-layout > footer { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; padding-top: 18px; }
 @media (max-width: 720px) {
   .extension-layout { grid-template-columns: 1fr; }

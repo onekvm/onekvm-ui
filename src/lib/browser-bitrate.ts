@@ -56,7 +56,12 @@ export class BrowserBitrate {
     if (this.pending !== null) this.pending = Math.min(this.pending, this.maximum)
     // Once the first reduction is accepted, use normal congestion control;
     // residual loss from the initial burst must not keep halving the estimate.
-    if (this.accepted > 0 && this.accepted < oldAccepted) this.startup = false
+    if (this.accepted > 0 && this.accepted < oldAccepted) {
+      this.startup = false
+      // The encoder can throttle a change across several stats intervals.
+      // Samples spent retrying it don't describe the newly accepted cap.
+      this.lastChange = this.lastSample
+    }
     if (this.pending !== null && (this.pending === this.accepted
       || (this.accepted < this.pending && this.accepted < oldAccepted))) this.pending = null
     if (!this.maximum) {

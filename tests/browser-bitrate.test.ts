@@ -292,4 +292,25 @@ for (let i = 0; i < 3; i++) assert.equal(repairDelay.sample(2100, 0, 83, { nackC
 assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), 1600,
   'moderate RTT drift alone does not block recovery')
 
+// Repeated backoff can be throttled for several samples. The first
+// sample after acceptance still sees queueing from the old cap.
+const throttled = playing()
+const initialCut = throttled.sample(2252, 60, 51, { packets: 200, nackCount: 162 })
+assert.equal(initialCut, 1501)
+throttled.status(10000, initialCut)
+assert.equal(throttled.sample(2208, 0, 51, { packets: 200, nackCount: 207 }), initialCut)
+const delayedCut = throttled.sample(2101, 0, 152, { packets: 189, nackCount: 243 })
+assert.equal(delayedCut, 1125)
+throttled.status(10000, initialCut)
+assert.equal(throttled.sample(2222, 0, 152, { packets: 194, nackCount: 283 }), delayedCut,
+  'retry the cut until it is acknowledged')
+throttled.status(10000, delayedCut)
+assert.equal(throttled.sample(1677, 0, 152, { packets: 148, nackCount: 297 }), delayedCut,
+  'the retry interval must not count as time at 1125 kbit/s')
+throttled.status(10000, delayedCut)
+assert.equal(throttled.sample(1707, 0, 54, { packets: 149, nackCount: 300 }), delayedCut,
+  'the previous queue drained without a cut to 843')
+assert.ok(throttled.sample(900, 90, 156, { packets: 100, nackCount: 350 }) < 900,
+  'renewed loss can still cut the acknowledged cap')
+
 console.log('browser bitrate policy tests passed')

@@ -11,6 +11,7 @@ type Stat = RTCStats & Record<string, unknown>
 type Snapshot = {
   id: string; time: number; bytes: number; packets: number; lost: number
   frames: number; decode: number; delay: number; emitted: number
+  nacks: number | null
 }
 const value = (stat: Stat, key: string) => typeof stat[key] === 'number' && Number.isFinite(stat[key]) ? stat[key] as number : 0
 
@@ -30,6 +31,7 @@ export class BrowserBitrate {
   private decodeMs = 0
   private lowFrames = 0
   private severeLossRun = 0
+  private busy = 0
   private startup = true
   private startupUntil: number | null = null
   private pending: number | null = null
@@ -49,6 +51,8 @@ export class BrowserBitrate {
     const oldAccepted = this.accepted
     this.maximum = view.getUint32(4)
     this.accepted = Math.min(view.getUint32(8), this.maximum)
+    if (this.accepted !== oldAccepted) this.busy = 0
+    if (this.pending !== null) this.pending = Math.min(this.pending, this.maximum)
     // Once the first reduction is accepted, use normal congestion control;
     // residual loss from the initial burst must not keep halving the estimate.
     if (this.accepted > 0 && this.accepted < oldAccepted) this.startup = false
@@ -83,6 +87,7 @@ export class BrowserBitrate {
     this.decodeMs = 0
     this.lowFrames = 0
     this.severeLossRun = 0
+    this.busy = 0
   }
 
   sample(reports: RTCStatsReport | Iterable<RTCStats>, rttMs: number | null, route: string | null, visible: boolean) {
@@ -95,6 +100,7 @@ export class BrowserBitrate {
     const next: Snapshot = {
       id: video.id, time: video.timestamp, bytes: value(video, 'bytesReceived'),
       packets: value(video, 'packetsReceived'), lost: value(video, 'packetsLost'),
+      nacks: Number.isFinite(video.nackCount) ? value(video, 'nackCount') : null,
       frames: value(video, 'framesDecoded'), decode: value(video, 'totalDecodeTime'),
       delay: value(video, 'jitterBufferDelay'), emitted: value(video, 'jitterBufferEmittedCount'),
     }
@@ -111,6 +117,8 @@ export class BrowserBitrate {
       || next.bytes < previous.bytes || next.packets < previous.packets || next.frames < previous.frames
       || next.decode < previous.decode || next.delay < previous.delay || next.emitted < previous.emitted
     if (reset) {
+      this.pending = null
+      this.busy = 0
       this.minimumRtt = rttMs !== null && rttMs >= 0 ? rttMs : Infinity
       this.clean = this.congested = this.pacingClean = 0
       this.decodeMs = 0
@@ -121,13 +129,6 @@ export class BrowserBitrate {
     }
     if (!this.maximum || !this.accepted) {
       this.send(this.maximum)
-      return
-    }
-    // A throttled or lost command must be retried until acknowledged, rather
-    // than overwritten by the old accepted cap on the next stats sample.
-    if (this.pending !== null) {
-      this.pending = Math.min(this.pending, this.maximum)
-      this.send(this.pending)
       return
     }
     if (rttMs !== null && rttMs >= 0) this.minimumRtt = Math.min(this.minimumRtt, rttMs)
@@ -141,9 +142,25 @@ export class BrowserBitrate {
     if (frames > 0) this.decodeMs = (next.decode - previous.decode) * 1000 / frames
     const queued = rttMs !== null && rttMs > this.minimumRtt + Math.max(40, this.minimumRtt * 0.5)
     const lossPressure = loss >= 0.025
+    const severeLoss = loss >= 0.08
+    // An ICE reply can be several media samples old. A burst of feedback
+    // together with heavy loss can reveal a full path before RTT catches up.
+    // NACKs are messages (possibly repeated), not a count of missing packets.
+    const nacks = next.nacks !== null && previous.nacks !== null ? next.nacks - previous.nacks : 0
+    const overload = (severeLoss || queued) && received >= 64 && nacks >= Math.max(8, received * 0.08)
     // Decoder load/freeze alone is not evidence of a bandwidth bottleneck.
     const pressure = lossPressure || queued || (delayMs > 100 && loss >= 0.005)
-    const severeLoss = loss >= 0.08
+    const healthy = !pressure && received > 0 && loss < 0.005 && this.decodeMs < 25
+    // Retry lost or throttled cuts, but never insist on an unconfirmed
+    // increase when the evidence that justified it is gone.
+    if (this.pending !== null) {
+      if (this.pending < this.accepted || healthy) {
+        this.send(this.pending)
+        return
+      }
+      this.pending = null
+      this.lastChange = -Infinity
+    }
     this.severeLossRun = severeLoss ? this.severeLossRun + 1 : 0
     if (pressure) this.paced = true
     this.pacingClean = !pressure ? this.pacingClean + 1 : 0
@@ -151,7 +168,11 @@ export class BrowserBitrate {
       this.paced = false
     }
     this.congested = pressure ? this.congested + 1 : 0
-    this.clean = !pressure && loss < 0.005 && this.decodeMs < 25 ? this.clean + 1 : 0
+    this.clean = healthy ? this.clean + 1 : 0
+    // A constrained sender can still be draining queued video after the
+    // network recovers. Require sustained delivery at the cap, not one IDR.
+    this.busy = healthy && rttMs !== null && rttMs <= this.minimumRtt + 10
+      && kbps >= this.accepted ? this.busy + 1 : 0
     this.lowFrames = frames * 1000 / elapsed < 10 ? this.lowFrames + 1 : 0
     const floor = Math.min(300, this.maximum)
     const recovery = Math.min(RECOVERY_KBPS, this.maximum)
@@ -160,20 +181,22 @@ export class BrowserBitrate {
     // its idle rate, and the next motion or keyframe stalls behind the sender
     // budget. Only a full queue (loss with queuing delay), persistent pressure
     // or repeated heavy loss shows the path cannot carry the recovery ceiling.
-    const sustained = (lossPressure && queued) || this.congested >= 4 || this.severeLossRun >= 2
+    const sustained = overload || (lossPressure && queued) || this.congested >= 4 || this.severeLossRun >= 2
     let target = this.accepted
-    if ((severeLoss || this.congested >= 2 || (this.startup && pressure))
+    if ((overload || severeLoss || this.congested >= 2 || (this.startup && pressure))
       && next.time - this.lastChange >= (this.startup ? 1000 : 2000)) {
       const factor = this.startup ? 0.5 : 0.75
       // Without loss, a stream using under half its cap says nothing about the
       // path: cutting to its idle rate (a static desktop) leaves a cap that the
       // utilization rule below can never raise, and paced keyframes then stall.
-      const applicationLimited = loss < 0.005 && kbps < this.accepted * 0.5
-      const delivered = !applicationLimited && kbps > floor ? kbps * 0.85 : this.accepted * factor
+      const applicationLimited = !overload && loss < 0.005 && kbps < this.accepted * 0.5
+      // Receiver throughput can include retries. Leave room for retransmits,
+      // repair packets and transient encoder overshoot during a feedback burst.
+      const delivered = !applicationLimited && kbps > floor ? kbps * (overload ? 0.6 : 0.85) : this.accepted * factor
       target = Math.max(floor, Math.floor(Math.min(this.accepted * factor, delivered)))
       if (!sustained) target = Math.max(target, Math.min(recovery, this.accepted))
     } else if (this.paced && this.accepted < recovery
-      && this.lowFrames >= 3 && this.clean >= 3 && next.time - this.lastChange >= 4000) {
+      && (this.lowFrames >= 3 || this.busy >= 3) && this.clean >= 3 && next.time - this.lastChange >= 3000) {
       // A small sender budget can stall whole GOPs even on a recovered path.
       // Restore only the startup ceiling, with healthy feedback and decoder headroom.
       target = Math.min(recovery, Math.ceil(this.accepted + Math.max(400, this.accepted * 0.25)))

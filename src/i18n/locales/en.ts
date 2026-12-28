@@ -2340,6 +2340,7 @@ const en = {
         configured: 'Configured',
         rustdeskEnableIdle: 'Enable RustDesk with the service off?',
         enablePluginOnly: 'Enable plugin only',
+        rustdeskDirectIp: 'Direct IP connections are unencrypted, even with a password. Use them only on a trusted LAN.',
         rustdeskRequireAuth: 'Turn on Require password for remote RustDesk access.',
         rustdeskPasswordLength: 'Enter a non-blank RustDesk password of 6–64 bytes.',
         willBeCleared: 'Will be cleared',

@@ -2339,6 +2339,7 @@ const zh = {
         configured: '已配置',
         rustdeskEnableIdle: '启用 RustDesk 插件并保持服务关闭？',
         enablePluginOnly: '仅启用插件',
+        rustdeskDirectIp: '即使设置了密码，IP 直连也不会加密。请仅在可信局域网内使用。',
         rustdeskRequireAuth: '远程使用 RustDesk 时，请启用密码鉴权。',
         rustdeskPasswordLength: '请输入 6–64 字节的 RustDesk 密码，不能全为空白字符。',
         willBeCleared: '保存后清除',

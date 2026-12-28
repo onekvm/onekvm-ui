@@ -2344,6 +2344,7 @@ const zh_tw = {
         configured: '已設定',
         rustdeskEnableIdle: '啟用 RustDesk 外掛程式並保持服務關閉？',
         enablePluginOnly: '僅啟用外掛程式',
+        rustdeskDirectIp: '即使設定了密碼，IP 直連也不會加密。請僅在可信任的區域網路內使用。',
         rustdeskRequireAuth: '遠端使用 RustDesk 時，請開啟「要求密碼」。',
         rustdeskPasswordLength: '請輸入 6–64 位元組的 RustDesk 密碼，不能全為空白字元。',
         willBeCleared: '儲存後清除',

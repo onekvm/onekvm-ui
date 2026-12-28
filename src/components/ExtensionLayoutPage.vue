@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RefreshCw, Save, X } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
-import { rustdeskAccessError, rustdeskAccessMessage } from '@/lib/rustdesk-settings'
+import { isLoopback, rustdeskAccessError, rustdeskAccessMessage } from '@/lib/rustdesk-settings'
 
 import {
   api,
@@ -526,6 +526,10 @@ watch(() => props.extension.settings, () => syncDraft())
                 :disabled="property(name)?.readOnly || saving || !settingEnabled(name)"
                 @update:value="(value: string) => draft[name] = value"
               />
+              <small
+                v-if="extension.id === 'rustdesk' && name === 'listen_address' && !isLoopback(draft[name])"
+                class="extension-layout-copy"
+              >{{ t('settings.plugins.rustdeskDirectIp', 'Direct IP connections are unencrypted, even with a password. Use them only on a trusted LAN.') }}</small>
             </component>
           </div>
         </section>

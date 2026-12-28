@@ -1,6 +1,6 @@
 import type { ExtensionSettingValue, ExtensionStatus } from '../api/client'
 
-function isLoopback(address: unknown): boolean {
+export function isLoopback(address: unknown): boolean {
   if (typeof address !== 'string') return false
   if (address.includes(':') && /^[0-9a-f:]+$/i.test(address)) {
     try {

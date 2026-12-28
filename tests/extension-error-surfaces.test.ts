@@ -393,6 +393,29 @@ try {
     })
   })
 
+  await test('only off-device RustDesk bindings show the unencrypted direct IP notice', async () => {
+    const original = loadLayout
+    loadLayout = async () => ({ sections: [{ title: 'Endpoint', settings: ['listen_address'] }] })
+    const settings_schema = { properties: { listen_address: { type: 'string', format: 'network-address' } } }
+    const hint = simplified.translation.settings.plugins.rustdeskDirectIp
+    try {
+      for (const [id, listen_address, visible] of [
+        ['rustdesk', '0.0.0.0', true],
+        ['rustdesk', '2001:db8::1', true],
+        ['rustdesk', '127.0.0.1', false],
+        ['rustdesk', '::1', false],
+        ['fixture', '0.0.0.0', false],
+      ] as const) {
+        const detail = { ...plugin, id, settings_schema, settings: { listen_address } }
+        await withView('ExtensionLayoutPage', { extension: detail }, async root => {
+          assert.equal(textContent(root).includes(hint), visible, id + ' ' + listen_address)
+        })
+      }
+    } finally {
+      loadLayout = original
+    }
+  })
+
   await test('RustDesk shortcuts check current access settings and keep a stopped service stopped on refusal', async () => {
     const rustdesk = { ...plugin, id: 'rustdesk', name: 'RustDesk', has_page: true }
     const row = { id: 'extension.rustdesk.server', kind: 'extension', provider_id: 'rustdesk',

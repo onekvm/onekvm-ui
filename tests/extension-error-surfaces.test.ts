@@ -318,9 +318,24 @@ function checkAlert(root: Element, expected: string) {
 }
 
 function settingsWindow() {
+  let next = 0
+  const timers = new Map<number, () => void>()
   return Object.assign(new EventTarget(), {
     matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
     innerWidth: 1200, setInterval: () => 0, clearInterval() {},
+    setTimeout(callback: () => void) {
+      timers.set(++next, callback)
+      return next
+    },
+    clearTimeout(id: number) { timers.delete(id) },
+    timers,
+    async runRetry() {
+      assert.equal(timers.size, 1)
+      const [id, callback] = timers.entries().next().value!
+      timers.delete(id)
+      callback()
+      await settle()
+    },
   })
 }
 
@@ -564,6 +579,70 @@ try {
         checkAlert(root, forbidden)
       })
     } finally { Reflect.deleteProperty(globalThis, 'window') }
+  })
+
+  await test('standalone display rechecks ownership without reloading the draft or allowing an invalid bitrate', async () => {
+    const { getConfig, getConfigSchema } = fixture.api
+    const browser = settingsWindow()
+    const resize = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
+    Object.assign(globalThis, { window: browser, ResizeObserver: class { observe() {} disconnect() {} } })
+    const settings = { status: null, canChangeVideo: true, videoSessionId: '', mediaTransfer: {}, route: 'display' }
+    let reads = 0, checks = 0, writable = false, bitrate = 2000
+    Object.assign(fixture.api, {
+      getConfig: async () => {
+        reads++
+        return { network: {}, audio: {}, video: { codec: 'h264', h26x: { bitrate_kbps: bitrate } } }
+      },
+      getConfigSchema: async () => {
+        checks++
+        return {
+          capabilities: {},
+          video_settings_writable: writable,
+          video_bitrate_kbps: { minimum: 200, maximum: 4000, step: 100, default: 4000 },
+        }
+      },
+    })
+    const saveButton = (root: Element) => find(root, el =>
+      el.tag === 'button' && textContent(el).trim() === simplified.translation.common.save)!
+    try {
+      await withView('AdvancedSettingsPage', settings, async root => {
+        assert.equal(saveButton(root).props.disabled, true)
+        await browser.runRetry()
+        writable = true
+        await browser.runRetry()
+        assert.equal(saveButton(root).props.disabled, false)
+        assert.equal(browser.timers.size, 0)
+        assert.equal(reads, 1)
+        assert.equal(checks, 3)
+      })
+      writable = false
+      bitrate = 3000000
+      await withView('AdvancedSettingsPage', settings, async root => {
+        for (let i = 0; i < 3; i++) await browser.runRetry()
+        assert.equal(browser.timers.size, 0)
+        assert.equal(saveButton(root).props.disabled, true)
+        assert.equal(checks, 7)
+        writable = true
+        await interact(root, simplified.translation.common.refresh)
+        assert.equal(checks, 8)
+        assert.equal(saveButton(root).props.disabled, true, 'Invalid stored ceiling still needs a user choice')
+        bitrate = 0
+        await interact(root, simplified.translation.common.refresh)
+        assert.equal(saveButton(root).props.disabled, false)
+      })
+      writable = false
+      await withView('AdvancedSettingsPage', settings, async () => { assert.equal(browser.timers.size, 1) })
+      assert.equal(browser.timers.size, 0)
+      await withView('AdvancedSettingsPage', { ...settings, embedded: true }, async root => {
+        assert.equal(saveButton(root).props.disabled, false)
+        assert.equal(browser.timers.size, 0)
+      })
+    } finally {
+      Object.assign(fixture.api, { getConfig, getConfigSchema })
+      if (resize) Object.defineProperty(globalThis, 'ResizeObserver', resize)
+      else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+      Reflect.deleteProperty(globalThis, 'window')
+    }
   })
 
   await test('advanced display save timeouts can be checked again without repeating the write', async () => {

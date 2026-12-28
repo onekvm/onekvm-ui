@@ -18,6 +18,7 @@ import {
 } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { qualityTier } from '@/lib/video-quality'
+import { videoBitrateInRange } from '@/lib/video-bitrate'
 import { extensionCategory } from '@/lib/extension-category'
 import VideoBitrateControl from './VideoBitrateControl.vue'
 import {
@@ -178,6 +179,10 @@ const videoBitrateRange = computed(() => {
     default: typeof field.default === 'number' ? field.default : 0,
   }
 })
+const invalidBitrate = computed(() => hasIndependentVideoSettings.value && draft.codec !== 'mjpeg'
+  && !property('bitrate_kbps')?.readOnly && settingEnabled('bitrate_kbps')
+  && layout.value?.sections.some(section => section.settings.includes('bitrate_kbps'))
+  && !videoBitrateInRange(numericDraft('bitrate_kbps'), videoBitrateRange.value))
 const qualityPercentMinimum = computed(() => Math.round((property('quality_factor')?.minimum ?? 0.01) * 100))
 const qualityPercentMaximum = computed(() => Math.round((property('quality_factor')?.maximum ?? 1) * 100))
 const qualityPercent = computed({
@@ -325,6 +330,7 @@ async function save() {
     for (const name of section.settings) {
       const field = property(name)
       if (!field || field.readOnly) continue
+      if (name === 'bitrate_kbps' && invalidBitrate.value) return
       if (field.format === 'password' && secretConfigured(name) && !secretTouched[name]) continue
       settings[name] = draft[name]
     }
@@ -480,11 +486,11 @@ watch(() => props.extension.settings, () => syncDraft())
                   @update:value="(value: number) => setNumberValue(name, value)"
                 />
                 <span class="video-setting-hint">{{ t('screen.bitrateHelp') }}</span>
-                <span v-if="videoBitrateRange" class="video-setting-hint">
+                <span v-if="videoBitrateRange && !invalidBitrate" class="video-setting-hint">
                   {{ t('settings.advancedSettings.displayPage.deviceBitrateRange', 'Configurable ceiling range:') }}
                   {{ videoBitrateRange.minimum / 1000 }}–{{ videoBitrateRange.maximum / 1000 }} Mbps
                 </span>
-                <span v-else class="video-setting-hint">{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</span>
+                <span v-else-if="!videoBitrateRange" class="video-setting-hint">{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</span>
               </div>
               <n-input-number
                 v-else-if="property(name)?.type === 'integer' || property(name)?.type === 'number'"
@@ -556,7 +562,7 @@ watch(() => props.extension.settings, () => syncDraft())
             </template>
             {{ t('common.reload', 'Reload') }}
           </n-tooltip>
-          <n-button type="primary" :loading="saving" :disabled="!dirty || !conditionalSettingsValid" @click="save">
+          <n-button type="primary" :loading="saving" :disabled="!dirty || !conditionalSettingsValid || invalidBitrate" @click="save">
             <template #icon><Save /></template>
             {{ t('common.save', 'Save') }}
           </n-button>

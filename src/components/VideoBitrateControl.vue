@@ -2,7 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 import type { SelectProps } from 'naive-ui'
 import { t } from '@/i18n/runtime'
-import { videoBitratePresets, type VideoBitrateRange } from '@/lib/video-bitrate'
+import { videoBitrateInRange, videoBitratePresets, type VideoBitrateRange } from '@/lib/video-bitrate'
 import VideoBitrateInput from './VideoBitrateInput.vue'
 
 const props = defineProps<{
@@ -17,8 +17,12 @@ const emit = defineEmits<{
 }>()
 const custom = shallowRef(false)
 const presets = computed(() => videoBitratePresets(props.range))
-const selection = computed(() => custom.value || ((props.value ?? 0) > 0 && !presets.value.includes(props.value!))
-  ? 'custom' : props.value ?? 0)
+const invalid = computed(() => !videoBitrateInRange(props.value, props.range))
+const selection = computed(() => {
+  if (invalid.value) return null
+  const value = props.value ?? 0
+  return custom.value || (value > 0 && !presets.value.includes(value)) ? 'custom' : value
+})
 const options = computed(() => [
   { label: t('screen.auto', 'Automatic'), value: 0 },
   ...presets.value.map(value => ({ label: `${value / 1000} Mbps`, value })),
@@ -29,10 +33,11 @@ function updateSelection(value: string | number | null) {
   if (!props.range) return
   custom.value = value === 'custom'
   if (value === 'custom') {
-    if (!(props.value && props.value > 0)) {
-      emit('update:value', props.range.default > 0 ? props.range.default : props.range.maximum)
+    if (!props.value || invalid.value) {
+      const fallback = props.range.default
+      emit('update:value', fallback > 0 && videoBitrateInRange(fallback, props.range) ? fallback : props.range.maximum)
     }
-  } else if (typeof value === 'number') {
+  } else if (typeof value === 'number' && videoBitrateInRange(value, props.range)) {
     emit('update:value', value)
   }
 }
@@ -51,12 +56,18 @@ watch(() => props.value, value => { if (!value) custom.value = false })
       v-bind="selectProps"
       :value="selection"
       :options="options"
+      :status="invalid ? 'error' : undefined"
+      :placeholder="invalid ? t('screen.bitrateOutOfRange', '{value} Mbps (out of range)').replace('{value}', String((value ?? 0) / 1000)) : undefined"
       :disabled="disabled || !range"
       @update:value="updateSelection"
       @update:show="emit('update:show', $event)"
     />
+    <span v-if="invalid && range" class="bitrate-warning" role="alert">
+      {{ t('screen.chooseBitrate', 'Choose Automatic or a value between {min} and {max} Mbps.')
+        .replace('{min}', String(range.minimum / 1000)).replace('{max}', String(range.maximum / 1000)) }}
+    </span>
     <VideoBitrateInput
-      v-if="selection === 'custom' && range"
+      v-else-if="selection === 'custom' && range"
       :value="value"
       :min="range.minimum"
       :max="range.maximum"
@@ -70,4 +81,5 @@ watch(() => props.value, value => { if (!value) custom.value = false })
 
 <style scoped>
 .video-bitrate-control { display: grid; min-width: 0; gap: 6px; }
+.bitrate-warning { color: var(--error-color, #d03050); font-size: 12px; line-height: 1.5; white-space: normal; }
 </style>

@@ -28,6 +28,7 @@ import type { VideoFit, VideoRotation } from '@/lib/video-fit'
 import { connectionVideoCodec, parseVideoTransport, supportsWebRTCClient, VIDEO_TRANSPORT_KEY, type EncodedVideoTransport } from '@/lib/video-transport'
 import { supportsWebSocketVideo } from '@/lib/websocket-video-support'
 import { qualityTier } from '@/lib/video-quality'
+import { videoProtectionOptions, type ProtectionKey } from '@/lib/video-protection'
 import { isVideoResolutionValue, videoResolutionOptions } from '@/lib/video-resolution'
 import {
   clearQpOverride,
@@ -554,6 +555,18 @@ function updateColorRange(value: string | number | null) {
   void patchVideo('video.color_range', value, true)
 }
 
+const protectionOptions = computed(() => videoProtectionOptions(video.value, schema.value?.capabilities))
+
+function protectionDisabled(key: ProtectionKey) {
+  return videoDisabled.value || !!schema.value?.read_only?.includes('video.h26x.' + key)
+}
+
+function updateProtection(key: ProtectionKey, value: boolean) {
+  if (!video.value || protectionDisabled(key) || video.value.h26x[key] === value) return
+  video.value.h26x[key] = value
+  void patchVideo('video.h26x.' + key, value)
+}
+
 function updateFrameDetect(value: boolean) {
   if (!video.value || video.value.mjpeg.frame_detect === value) return
   video.value.mjpeg.frame_detect = value
@@ -739,6 +752,19 @@ onBeforeUnmount(() => window.removeEventListener(DISMISS_CONTROL_OVERLAY_EVENT, 
             :value="video.mjpeg.frame_detect"
             :disabled="videoDisabled"
             @update:value="updateFrameDetect"
+          />
+        </div>
+        <div v-for="option in protectionOptions" :key="option.key">
+          <span class="display-setting-label">
+            {{ option.label }}
+            <DisplaySettingHelp :active="popoverOpen" :label="option.label" :text="option.hint" />
+          </span>
+          <n-switch
+            size="small"
+            :aria-label="option.label"
+            :value="video?.h26x[option.key]"
+            :disabled="protectionDisabled(option.key)"
+            @update:value="(value: boolean) => updateProtection(option.key, value)"
           />
         </div>
         <div>

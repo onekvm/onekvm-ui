@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { OneKVMConfig } from '@/api/client'
+import type { ConfigSchema, OneKVMConfig } from '@/api/client'
+import { videoBitrateInRange } from '@/lib/video-bitrate'
+import { videoProtectionOptions } from '@/lib/video-protection'
 import { useVideoCodecSupport } from '@/composables/useVideoCodecSupport'
 import { useTransport } from '@/composables/useTransport'
 import { t } from '@/i18n/runtime'
@@ -24,12 +26,14 @@ import VideoBitrateControl from './VideoBitrateControl.vue'
 const props = defineProps<{
   disabled?: boolean
   readOnly?: string[]
+  capabilities?: ConfigSchema['capabilities']
   videoCodecs?: string[]
   videoBitrateRange?: { minimum: number; maximum: number; step: number; default: number }
   supportsColorRange?: boolean
 }>()
 
 const video = defineModel<OneKVMConfig['video']>({ required: true })
+const protectionOptions = computed(() => videoProtectionOptions(video.value, props.capabilities))
 const { state } = useTransport()
 const { codecOptions, showMjpeg } = useVideoCodecSupport(
   () => state.value.videoMode === 'mjpeg'
@@ -249,7 +253,7 @@ function setBitrateBudget(value: number) {
               </n-input-number>
             </div>
             <span v-if="video.codec === 'mjpeg'" class="display-setting-field-hint">{{ qualityDescription }}</span>
-            <span v-else class="display-setting-field-hint">
+            <span v-else-if="videoBitrateInRange(video.h26x.bitrate_kbps, videoBitrateRange)" class="display-setting-field-hint">
               {{ t('settings.advancedSettings.displayPage.bitrateShortHint', 'Busy pictures may briefly go over this ceiling.') }}
               <template v-if="videoBitrateRange">{{ videoBitrateRange.minimum / 1000 }}–{{ videoBitrateRange.maximum / 1000 }} Mbps</template>
               <template v-else>{{ t('settings.advancedSettings.displayPage.customBitrateUnavailable', 'This device does not report a configurable bitrate range.') }}</template>
@@ -266,6 +270,16 @@ function setBitrateBudget(value: number) {
           <div class="frame-detect-field">
             <n-switch v-model:value="video.mjpeg.frame_detect" :disabled="disabled" />
             <span>{{ t('screen.frameDetectTip', 'Pause transmission while the image is still and resume when it changes.') }}</span>
+          </div>
+        </n-form-item>
+        <n-form-item v-for="option in protectionOptions" :key="option.key" :label="option.label">
+          <div class="frame-detect-field">
+            <n-switch
+              v-model:value="video.h26x[option.key]"
+              :aria-label="option.label"
+              :disabled="disabled || fieldReadOnly('video.h26x.' + option.key)"
+            />
+            <span>{{ option.hint }}</span>
           </div>
         </n-form-item>
         <n-form-item>

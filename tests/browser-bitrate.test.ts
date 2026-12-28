@@ -14,12 +14,15 @@ function harness() {
     view.setUint32(0, 0x4f4b4253); view.setUint32(4, maximum); view.setUint32(8, cap)
     controller.status(message)
   }
-  function sample(kbps = 2800, loss = 0, rtt = 2, options: { gap?: number; hidden?: boolean; decodeMs?: number; frames?: number; route?: string } = {}) {
+  function sample(kbps = 2800, loss = 0, rtt: number | null = 2, options: {
+    gap?: number; hidden?: boolean; decodeMs?: number; frames?: number; route?: string
+    nackCount?: number; packets?: number
+  } = {}) {
     time += options.gap ?? 1000
-    bytes += kbps * (options.gap ?? 1000) / 8; packets += 300; lost += loss; frames += options.frames ?? 60
+    bytes += kbps * (options.gap ?? 1000) / 8; packets += options.packets ?? 300; lost += loss; frames += options.frames ?? 60
     decode += (options.decodeMs ?? 1) * (options.frames ?? 60) / 1000; delay += 0.002 * 60
     controller.sample([{ id: 'video', type: 'inbound-rtp', kind: 'video', timestamp: time,
-      bytesReceived: bytes, packetsReceived: packets, packetsLost: lost, framesDecoded: frames,
+      bytesReceived: bytes, packetsReceived: packets, packetsLost: lost, framesDecoded: frames, nackCount: options.nackCount,
       totalDecodeTime: decode, jitterBufferDelay: delay, jitterBufferEmittedCount: frames,
     } as unknown as RTCStats], rtt, options.route ?? 'lan', !options.hidden)
     return commands.at(-1)!
@@ -159,5 +162,227 @@ const probeQueue = harness()
 probeQueue.status(10000, 10000)
 probeQueue.sample(9000, 0, 2, { gap: 500 })
 assert.ok(probeQueue.sample(9000, 0, 100, { gap: 500 }) <= 5000, 'startup reacts to growing queues before packet loss')
+
+function playing() {
+  const player = harness()
+  player.status(10000, 10000)
+  for (let i = 0; i < 10; i++) player.sample(3400, 0, 50, { nackCount: 100 })
+  return player
+}
+
+// A queue can fill between ICE replies. The NACK counter is cumulative.
+const overload = playing()
+const first = overload.sample(2100, 60, 50, { nackCount: 163, frames: 3, packets: 210 })
+assert.equal(first, 1400, 'leave headroom at the first high loss and feedback burst')
+assert.equal(overload.modes.at(-1), 0x4f4b4250)
+assert.equal(overload.controller.cap, 10000)
+assert.equal(overload.sample(2000, 60, 180, { nackCount: 230 }), first, 'retry the outstanding cut')
+overload.status(10000, first)
+assert.equal(overload.sample(1600, 0, 51), first)
+assert.equal(overload.sample(1600, 0, 51), first)
+const rise = overload.sample(1600, 0, 51)
+assert.ok(rise > first && rise <= 3000, 'sustained delivery with low RTT can unwind pacing')
+assert.equal(overload.sample(1600, 0, 51), rise, 'retry an unacknowledged increase while healthy')
+assert.ok(overload.sample(900, 70, 180) < first, 'renewed congestion must preempt an unacknowledged increase')
+
+assert.equal(playing().sample(2100, 60, 50, { nackCount: 104 }), 3000, 'a large old NACK total is not new feedback')
+assert.equal(playing().sample(2100, 60, 50, { nackCount: 0 }), 3000, 'a counter reset is not a burst')
+assert.equal(playing().sample(2100, 60, 50, { packets: 20, nackCount: 125 }), 3000, 'ignore tiny delivery samples')
+assert.equal(playing().sample(2100, 0, 50, { nackCount: 180 }), 10000, 'NACKs alone do not signal overload')
+assert.equal(playing().sample(2000, 0, 180, { nackCount: 160 }), 1333, 'queue and retries count even after losses are repaired')
+
+for (const condition of ['idle', 'missing', 'decoder', 'rtt'] as const) {
+  const player = playing()
+  const cut = player.sample(2100, 60, 50, { nackCount: 163 })
+  player.status(10000, cut)
+  for (let i = 0; i < 3; i++) {
+    assert.equal(player.sample(condition === 'idle' ? 300 : 1600, 0, condition === 'rtt' ? 80 : 51, {
+      packets: condition === 'missing' ? 0 : 150, decodeMs: condition === 'decoder' ? 40 : 2,
+    }), cut, 'no accelerated increase under ' + condition)
+  }
+}
+
+// A bitrate-limited encoder can keep producing 60 small P pictures per
+// second, all repeating the previous image. Wait for sustained evidence.
+for (const condition of ['tiny', 'large', 'many packets', 'few packets', 'delay', 'loss', 'busy decoder'] as const) {
+  const player = playing()
+  const cut = player.sample(2100, 60, 50, { nackCount: 163 })
+  player.status(10000, cut)
+  const repeat = () => player.sample(condition === 'large' ? 160 : 80,
+    condition === 'loss' ? 1 : 0, condition === 'delay' ? 79 : 51, {
+      frames: 60, packets: condition === 'many packets' ? 100 : condition === 'few packets' ? 20 : 60,
+      decodeMs: condition === 'busy decoder' ? 40 : 1,
+    })
+  assert.equal(repeat(), cut)
+  assert.equal(repeat(), cut)
+  assert.equal(repeat(), condition === 'tiny' ? cut + 400 : cut, condition)
+}
+
+// A recovered packet may cancel a loss before the next report, but the
+// NACK counter still increases. Don't turn a small probe into a larger cut.
+function probeWithRetries() {
+  const player = playing()
+  const cut = player.sample(2100, 60, 50, { nackCount: 163 })
+  player.status(10000, cut)
+  for (const nackCount of [168, 173]) {
+    assert.equal(player.sample(2100, 0, 53, { nackCount }), cut)
+  }
+  const probe = player.sample(2100, 0, 53, { nackCount: 178 })
+  assert.equal(probe, 1512, 'limit the probe when delivery still needs retries')
+  player.status(10000, probe)
+  return { player, cut, probe }
+}
+
+const rebound = probeWithRetries()
+assert.equal(rebound.player.sample(2050, 0, 145, { nackCount: 185 }), rebound.cut,
+  'undo a probe on a growing queue before another burst of losses')
+assert.equal(rebound.player.controller.cap, rebound.probe)
+assert.equal(rebound.player.sample(2000, 0, 70, { nackCount: 188 }), rebound.cut,
+  'retry the rollback if the encoder throttled the change')
+rebound.player.status(10000, rebound.cut)
+for (let i = 0; i < 2; i++) assert.equal(rebound.player.sample(2100, 0, 51, { nackCount: 188 }), rebound.cut)
+assert.equal(rebound.player.sample(2100, 0, 51, { nackCount: 188 }), 1800,
+  'restore the regular step when retries stop')
+
+const collapse = probeWithRetries()
+collapse.player.sample(950, 120, 160, { nackCount: 230 })
+assert.ok(collapse.player.sample(950, 120, 160, { nackCount: 290 }) < 950,
+  'the previous cap no longer fits on a much slower path')
+const expired = probeWithRetries()
+for (let i = 0; i < 4; i++) expired.player.sample(400, 0, 50, { nackCount: 178 })
+assert.ok(expired.player.sample(2100, 50, 180, { nackCount: 235 }) < expired.cut,
+  'do not use a stale probe result for later congestion')
+const moved = probeWithRetries()
+assert.equal(moved.player.sample(2100, 0, 55, { route: 'wifi', nackCount: 178 }), 0)
+assert.equal(moved.player.sample(2100, 0, 150, { route: 'wifi', nackCount: 183 }), moved.probe,
+  'a different route did not participate in the probe')
+
+// An encoder can switch to tiny skip pictures while the latest ICE reply
+// still reflects the preceding burst. Do not cut again on stale RTT alone.
+const draining = playing()
+const high = draining.sample(2417, 60, 50, { nackCount: 163 })
+assert.equal(high, 1611)
+draining.status(10000, high)
+assert.equal(draining.sample(2100, 0, 182, { nackCount: 170 }), high)
+const lower = draining.sample(2100, 0, 182, { nackCount: 200 })
+assert.equal(lower, 1208)
+draining.status(10000, lower)
+for (const nackCount of [202, 204, 206, 208]) {
+  assert.equal(draining.sample(80, 0, 118, { packets: 60, nackCount }), lower,
+    'an idle stream with lingering RTT must not ratchet down to 906')
+}
+assert.ok(draining.sample(500, 50, 130, { nackCount: 270 }) < 500,
+  'renewed heavy loss must still cut an underused cap')
+
+// A modest RTT increase alone does not indicate overload. With continued
+// retries it is enough to defer another probe, including a pending one.
+const repairDelay = playing()
+const limited = repairDelay.sample(2100, 60, 50, { nackCount: 163 })
+repairDelay.status(10000, limited)
+for (const nackCount of [168, 173, 178, 183, 188, 193]) {
+  assert.equal(repairDelay.sample(2100, 0, 83, { nackCount }), limited,
+    'the normal five-interval increase must also respect delayed repairs')
+}
+const smallStep = repairDelay.sample(2100, 0, 53, { nackCount: 198 })
+assert.equal(smallStep, 1512)
+assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), limited,
+  'cancel a still-unconfirmed increase if repairs slow down')
+assert.equal(repairDelay.controller.cap, limited)
+for (let i = 0; i < 3; i++) assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), limited)
+assert.equal(repairDelay.sample(2100, 0, 83, { nackCount: 203 }), 1600,
+  'moderate RTT drift alone does not block recovery')
+
+// Repeated backoff can be throttled for several samples. The first
+// sample after acceptance still sees queueing from the old cap.
+const throttled = playing()
+const initialCut = throttled.sample(2252, 60, 51, { packets: 200, nackCount: 162 })
+assert.equal(initialCut, 1501)
+throttled.status(10000, initialCut)
+assert.equal(throttled.sample(2208, 0, 51, { packets: 200, nackCount: 207 }), initialCut)
+const delayedCut = throttled.sample(2101, 0, 152, { packets: 189, nackCount: 243 })
+assert.equal(delayedCut, 1125)
+throttled.status(10000, initialCut)
+assert.equal(throttled.sample(2222, 0, 152, { packets: 194, nackCount: 283 }), delayedCut,
+  'retry the cut until it is acknowledged')
+throttled.status(10000, delayedCut)
+assert.equal(throttled.sample(1677, 0, 152, { packets: 148, nackCount: 297 }), delayedCut,
+  'the retry interval must not count as time at 1125 kbit/s')
+throttled.status(10000, delayedCut)
+assert.equal(throttled.sample(1707, 0, 54, { packets: 149, nackCount: 300 }), delayedCut,
+  'the previous queue drained without a cut to 843')
+assert.ok(throttled.sample(900, 90, 156, { packets: 100, nackCount: 350 }) < 900,
+  'renewed loss can still cut the acknowledged cap')
+
+// A busy stream may sit just above its soft cap for the entire recovery.
+// Pin the hardware maximum so changes of mode cannot hide a cap change.
+const paced = 0x4f4b4250, normal = 0x4f4b4251
+function nearCap(cap = 4000) {
+  const player = harness()
+  player.status(cap, cap)
+  for (let i = 0; i < 10; i++) player.sample(cap, 0, 50, { nackCount: 100 })
+  assert.equal(player.sample(cap, 10, 50, { nackCount: 105 }), cap)
+  assert.equal(player.modes.at(-1), paced)
+  return player
+}
+
+const recovered = nearCap()
+for (let i = 0; i < 9; i++) {
+  assert.equal(recovered.sample(4100, 0, 51, { nackCount: 105 }), 4000)
+  assert.equal(recovered.modes.at(-1), paced)
+}
+assert.equal(recovered.sample(4100, 0, 51, { nackCount: 105 }), 4000)
+assert.equal(recovered.modes.at(-1), normal, 'stop pacing large pictures on a recovered busy path')
+recovered.sample(4100, 0, 51, { nackCount: 105 })
+assert.equal(recovered.modes.at(-1), normal, 'reassert the mode even if the last command was lost')
+recovered.sample(4100, 0, 120, { nackCount: 106 })
+assert.equal(recovered.modes.at(-1), paced, 'return to pacing on the first new queue signal')
+
+for (const condition of ['missing NACKs', 'NACK', 'reset', 'loss', 'delay', 'missing RTT',
+  'slow decoder', 'stalled', 'burst', 'gap', 'no video'] as const) {
+  const player = nearCap()
+  const previous = condition === 'reset' ? 106 : condition === 'NACK' ? 104 : 105
+  for (let i = 0; i < 9; i++) player.sample(4100, 0, 51, { nackCount: previous })
+  if (condition === 'no video') player.controller.sample([], 51, 'lan', true)
+  else {
+    player.sample(condition === 'burst' ? 5200 : 4100, condition === 'loss' ? 1 : 0,
+      condition === 'delay' ? 61 : condition === 'missing RTT' ? null : 51, {
+        nackCount: condition === 'missing NACKs' ? undefined : 105,
+        decodeMs: condition === 'slow decoder' ? 35 : 1,
+        frames: condition === 'stalled' ? 0 : 60, gap: condition === 'gap' ? 2000 : 1000,
+      })
+    assert.equal(player.modes.at(-1), paced, condition)
+  }
+  const fresh = () => player.sample(4100, 0, 51, { nackCount: 105 })
+  if (condition === 'missing NACKs') fresh() // Need two reports to compare the counter.
+  for (let i = 0; i < 4; i++) {
+    fresh()
+    assert.equal(player.modes.at(-1), paced, 'require five fresh reports after ' + condition)
+  }
+  fresh()
+  assert.equal(player.modes.at(-1), normal, 'resume after ' + condition)
+}
+
+for (const condition of ['route', 'hidden', 'pause'] as const) {
+  const player = nearCap()
+  for (let i = 0; i < 9; i++) player.sample(4100, 0, 51, { nackCount: 105 })
+  const route = condition === 'route' ? 'wifi' : 'lan'
+  const fresh = () => player.sample(4100, 0, 51, { nackCount: 105, route })
+  assert.equal(player.sample(4100, 0, 51, { nackCount: 105, route,
+    hidden: condition === 'hidden', gap: condition === 'pause' ? 5000 : 1000 }), 0)
+  if (condition === 'hidden') assert.equal(fresh(), 0)
+  for (let i = 0; i < 9; i++) {
+    fresh()
+    assert.equal(player.modes.at(-1), paced, 'restart the observation window after ' + condition)
+  }
+  fresh()
+  assert.equal(player.modes.at(-1), normal, condition)
+}
+
+const below = nearCap(2800)
+for (let i = 0; i < 15; i++) below.sample(2800, 0, 51, { nackCount: 105 })
+assert.equal(below.modes.at(-1), paced, 'keep the wire budget below the recovery ceiling')
+const quiet = nearCap()
+for (let i = 0; i < 10; i++) quiet.sample(800, 0, 51)
+assert.equal(quiet.modes.at(-1), normal, 'retain the existing low-utilization exit without NACK stats')
 
 console.log('browser bitrate policy tests passed')

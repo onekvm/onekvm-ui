@@ -5,6 +5,13 @@ export interface VideoBitrateRange {
   default: number
 }
 
+// A missing ceiling or zero selects automatic mode. An older device may
+// omit its range, in which case there is no local bound to enforce.
+export function videoBitrateInRange(value: number | undefined, range: VideoBitrateRange | undefined): boolean {
+  return value === undefined || value === 0 || !range
+    || (Number.isInteger(value) && value >= range.minimum && value <= range.maximum)
+}
+
 export function videoBitratePresets(range: VideoBitrateRange | undefined): number[] {
   if (!range) return []
   return [...new Set([

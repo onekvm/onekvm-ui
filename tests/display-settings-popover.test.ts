@@ -73,7 +73,7 @@ const fixture = {
 
 const initialVideo = {
   codec: 'mjpeg', resolution: 0, fps: 30, quality_factor: 0.8,
-  h26x: { gop: 0 }, mjpeg: { frame_detect: false },
+  h26x: { gop: 0, adaptive_compression: false, webrtc_fec: true }, mjpeg: { frame_detect: false },
 }
 let video = { ...initialVideo }
 let write: 'saved' | 'error' | 'applied' | 'not-applied' | 'unknown'
@@ -88,7 +88,13 @@ Object.assign(globalThis, {
       case '/api/config':
         if (options.method === 'PATCH') {
           calls.push('PATCH')
-          assert.deepEqual(JSON.parse(String(options.body)), { key: 'video.codec', value: 'h264' })
+          const entry = JSON.parse(String(options.body))
+          if (entry.key.startsWith('video.h26x.')) {
+            assert.deepEqual(entry, { key: 'video.h26x.adaptive_compression', value: 'true' })
+            video.h26x.adaptive_compression = true
+            return Response.json({})
+          }
+          assert.deepEqual(entry, { key: 'video.codec', value: 'h264' })
           if (write === 'error') return Response.json({ error: 'write rejected' }, { status: 409 })
           if (write === 'saved' || write === 'applied') video.codec = 'h264'
           if (write === 'saved') return Response.json({})
@@ -98,7 +104,11 @@ Object.assign(globalThis, {
         calls.push('GET')
         if (readFails) throw new Error('read failed')
         return Response.json({ video })
-      case '/api/config/schema': return Response.json({ video_codecs: ['mjpeg', 'h264'] })
+      case '/api/config/schema': return Response.json({
+        video_codecs: ['mjpeg', 'h264'],
+        capabilities: { video_adaptive_compression_h264: true, video_webrtc_fec: true },
+        read_only: ['video.h26x.webrtc_fec'],
+      })
       case '/api/video/edid': return Response.json({ supported: false })
       default: assert.fail('Unexpected fixture request')
     }
@@ -149,9 +159,20 @@ async function settle() {
 
 try {
   const { default: Popover } = await server.ssrLoadModule('/src/components/DisplaySettingsPopover.vue')
+  const { videoProtectionOptions } = await server.ssrLoadModule('/src/lib/video-protection.ts')
+  const hevc = { video_adaptive_compression_h265: true }
+  const avc = { ...initialVideo, codec: 'h264' }
+  assert.deepEqual(videoProtectionOptions(avc), [])
+  assert.deepEqual(videoProtectionOptions(avc, hevc), [])
+  assert.deepEqual(videoProtectionOptions({ ...avc, h26x: {} }, { video_webrtc_fec: true }), [])
+  for (const codec of ['h265', 'auto']) {
+    const [option] = videoProtectionOptions({ ...avc, codec }, hevc)
+    assert.equal(option.key, 'adaptive_compression')
+    assert.match(option.hint, /H\.265 only/)
+  }
   for (const response of ['saved', 'error', 'applied', 'not-applied', 'unknown'] as const) {
     write = response
-    video = { ...initialVideo }
+    video = { ...initialVideo, h26x: { ...initialVideo.h26x } }
     const root = element('root')
     const app = renderer.createApp(Popover, {
       state: { videoMode: 'mjpeg', connection: 'connected' },
@@ -172,6 +193,9 @@ try {
 
       const codec = () => find(root, (node) => (node.attrs.options as { value: string }[] | undefined)
         ?.some((option) => option.value === 'h264') === true)
+      const toggle = (label: string) => find(root, node => node.tag === 'n-switch' && node.attrs['aria-label'] === label)
+      assert.equal(toggle('Adaptive compression'), undefined)
+      assert.equal(toggle('Adaptive WebRTC FEC'), undefined)
       assert.equal(codec()?.attrs.value, 'mjpeg')
       const selectCodec = codec()?.attrs['onUpdate:value'] as (codec: string) => void
       selectCodec('h264')
@@ -185,6 +209,18 @@ try {
       assert.deepEqual(calls.splice(0), expected, `Resume order for ${response}`)
       assert.deepEqual(messages.splice(0), response === 'applied' ? ['Settings saved'] : response === 'error' ? ['write rejected'] : [])
 
+      if (response === 'saved') {
+        const compression = toggle('Adaptive compression')
+        const fec = toggle('Adaptive WebRTC FEC')
+        assert.equal(compression?.attrs.value, false)
+        assert.equal(fec?.attrs.value, true)
+        assert.equal(fec?.attrs.disabled, true)
+        const change = compression?.attrs['onUpdate:value'] as (next: boolean) => void
+        change(true)
+        await settle()
+        assert.deepEqual(calls.splice(0), ['PATCH'])
+        assert.equal(toggle('Adaptive compression')?.attrs.value, true)
+      }
       const notice = () => find(root, (node) => node.attrs.role === 'status')
       if (response === 'not-applied') {
         assert.match(textContent(notice()!), /not using all the requested display settings/)

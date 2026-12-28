@@ -2148,6 +2148,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
                   v-model="config.video"
                   :disabled="saving || !canEditVideo"
                   :read-only="schema?.read_only"
+                  :capabilities="schema?.capabilities"
                   :video-codecs="schema?.video_codecs"
                   :video-bitrate-range="schema?.video_bitrate_kbps"
                   :supports-color-range="schema ? schema.capabilities?.video_color_range === true : undefined"

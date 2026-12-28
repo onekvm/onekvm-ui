@@ -315,6 +315,8 @@ export interface OneKVMConfig {
     codec: string
     quality_factor: number
     h26x: {
+      adaptive_compression?: boolean
+      webrtc_fec?: boolean
       bitrate_kbps?: number
       initial_qp?: number
       min_qp?: number

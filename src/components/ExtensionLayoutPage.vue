@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RefreshCw, Save, X } from '@/icons'
 import { useMessage } from 'naive-ui'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
+import { rustdeskAccessError } from '@/lib/rustdesk-settings'
 
 import {
   api,
@@ -133,6 +134,7 @@ function settingEnabled(name: string) {
 }
 
 function settingRequired(name: string) {
+  if (props.extension.id === 'rustdesk' && name === 'password' && draft.service_enabled && draft.access_control_enabled) return true
   return conditionMatches(property(name)?.required_when)
 }
 
@@ -294,8 +296,16 @@ function kindLabel(kind: string) {
   return kind
 }
 
+const accessWarning = computed(() => {
+  if (props.extension.id !== 'rustdesk') return ''
+  const reason = rustdeskAccessError(draft, secretConfigured('password') && !secretTouched.password)
+  if (reason === 'authentication') return t('settings.plugins.rustdeskRequireAuth', 'Turn on Require password for remote RustDesk access.')
+  if (reason === 'password') return t('settings.plugins.rustdeskPasswordLength', 'Enter a non-blank RustDesk password of 6–64 bytes.')
+  return ''
+})
+
 async function save() {
-  if (!layout.value) return
+  if (!layout.value || !conditionalSettingsValid.value || saving.value) return
   const settings: Record<string, ExtensionSettingValue> = {}
   for (const section of layout.value.sections) {
     for (const name of section.settings) {
@@ -320,7 +330,7 @@ async function save() {
 }
 
 const documentColumns = computed(() => layout.value?.columns || 1)
-const conditionalSettingsValid = computed(() => Object.entries(props.extension.settings_schema.properties || {})
+const conditionalSettingsValid = computed(() => !accessWarning.value && Object.entries(props.extension.settings_schema.properties || {})
   .every(([name, field]) => {
     if (!settingRequired(name)) return true
     if (field.format === 'password' && secretConfigured(name) && !secretTouched[name]) return true
@@ -515,6 +525,9 @@ watch(() => props.extension.settings, () => syncDraft())
             </component>
           </div>
         </section>
+        <n-alert v-if="accessWarning" class="access-warning" type="warning" :show-icon="false" role="alert">
+          {{ accessWarning }}
+        </n-alert>
         <footer>
           <n-tooltip>
             <template #trigger>
@@ -585,6 +598,7 @@ watch(() => props.extension.settings, () => syncDraft())
 .video-custom-qp-grid > div { display: grid; gap: 6px; min-width: 0; }
 .video-custom-qp-grid span { color: var(--muted-foreground); font-size: 11px; }
 .secret-field { display: grid; grid-template-columns: minmax(0, 1fr) 34px; align-items: center; gap: 4px; }
+.access-warning { grid-column: 1 / -1; margin-top: 12px; }
 .extension-layout > footer { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; padding-top: 18px; }
 @media (max-width: 720px) {
   .extension-layout { grid-template-columns: 1fr; }

@@ -32,6 +32,7 @@ export class BrowserBitrate {
   private lowFrames = 0
   private severeLossRun = 0
   private busy = 0
+  private probeBase = 0
   private startup = true
   private startupUntil: number | null = null
   private pending: number | null = null
@@ -80,6 +81,7 @@ export class BrowserBitrate {
 
   private resetSamples() {
     this.previous = null
+    this.probeBase = 0
     this.minimumRtt = Infinity
     this.clean = 0
     this.congested = 0
@@ -118,6 +120,7 @@ export class BrowserBitrate {
       || next.decode < previous.decode || next.delay < previous.delay || next.emitted < previous.emitted
     if (reset) {
       this.pending = null
+      this.probeBase = 0
       this.busy = 0
       this.minimumRtt = rttMs !== null && rttMs >= 0 ? rttMs : Infinity
       this.clean = this.congested = this.pacingClean = 0
@@ -160,6 +163,7 @@ export class BrowserBitrate {
         return
       }
       this.pending = null
+      this.probeBase = 0
       this.lastChange = -Infinity
     }
     this.severeLossRun = severeLoss ? this.severeLossRun + 1 : 0
@@ -190,7 +194,15 @@ export class BrowserBitrate {
     // or repeated heavy loss shows the path cannot carry the recovery ceiling.
     const sustained = overload || (lossPressure && queued) || this.congested >= 4 || this.severeLossRun >= 2
     let target = this.accepted
-    if ((overload || severeLoss || this.congested >= 2 || (this.startup && pressure))
+    // An increase that fills the queue can cost more than one RTT to undo.
+    // Step back to the previous cap if delivery still supports it with 20%
+    // spare. A larger capacity drop must still go through normal backoff.
+    const undoProbe = this.probeBase > 0 && this.accepted > this.probeBase
+      && next.time - this.lastChange <= 4000 && (queued || severeLoss)
+      && kbps * 0.8 >= this.probeBase
+    if (undoProbe) {
+      target = this.probeBase
+    } else if ((overload || severeLoss || this.congested >= 2 || (this.startup && pressure))
       && next.time - this.lastChange >= (this.startup ? 1000 : 2000)) {
       const factor = this.startup ? 0.5 : 0.75
       // Without loss, a stream using under half its cap says nothing about the
@@ -211,7 +223,14 @@ export class BrowserBitrate {
     } else if (!this.startup && this.clean >= 5 && kbps >= this.accepted * 0.7 && next.time - this.lastChange >= 4000) {
       target = Math.min(this.maximum, Math.ceil(this.accepted + Math.max(200, this.accepted * 0.12)))
     }
+    // Repairs can hide losses from packetsLost. While feedback is still
+    // arriving, make a smaller probe below the recovery ceiling.
+    const probing = this.paced && target > this.accepted && this.accepted < recovery
+    if (probing && nacks > 0) {
+      target = Math.min(target, Math.ceil(this.accepted + Math.max(100, this.accepted * 0.08)))
+    }
     if (target !== this.accepted) {
+      this.probeBase = probing ? this.accepted : 0
       this.pending = target
       this.lastChange = next.time
       this.clean = this.congested = 0

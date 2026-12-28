@@ -218,4 +218,43 @@ for (const condition of ['tiny', 'large', 'many packets', 'few packets', 'delay'
   assert.equal(repeat(), condition === 'tiny' ? cut + 400 : cut, condition)
 }
 
+// A recovered packet may cancel a loss before the next report, but the
+// NACK counter still increases. Don't turn a small probe into a larger cut.
+function probeWithRetries() {
+  const player = playing()
+  const cut = player.sample(2100, 60, 50, { nackCount: 163 })
+  player.status(10000, cut)
+  for (const nackCount of [168, 173]) {
+    assert.equal(player.sample(2100, 0, 53, { nackCount }), cut)
+  }
+  const probe = player.sample(2100, 0, 53, { nackCount: 178 })
+  assert.equal(probe, 1512, 'limit the probe when delivery still needs retries')
+  player.status(10000, probe)
+  return { player, cut, probe }
+}
+
+const rebound = probeWithRetries()
+assert.equal(rebound.player.sample(2050, 0, 145, { nackCount: 185 }), rebound.cut,
+  'undo a probe on a growing queue before another burst of losses')
+assert.equal(rebound.player.controller.cap, rebound.probe)
+assert.equal(rebound.player.sample(2000, 0, 70, { nackCount: 188 }), rebound.cut,
+  'retry the rollback if the encoder throttled the change')
+rebound.player.status(10000, rebound.cut)
+for (let i = 0; i < 2; i++) assert.equal(rebound.player.sample(2100, 0, 51, { nackCount: 188 }), rebound.cut)
+assert.equal(rebound.player.sample(2100, 0, 51, { nackCount: 188 }), 1800,
+  'restore the regular step when retries stop')
+
+const collapse = probeWithRetries()
+collapse.player.sample(950, 120, 160, { nackCount: 230 })
+assert.ok(collapse.player.sample(950, 120, 160, { nackCount: 290 }) < 950,
+  'the previous cap no longer fits on a much slower path')
+const expired = probeWithRetries()
+for (let i = 0; i < 4; i++) expired.player.sample(400, 0, 50, { nackCount: 178 })
+assert.ok(expired.player.sample(2100, 50, 180, { nackCount: 235 }) < expired.cut,
+  'do not use a stale probe result for later congestion')
+const moved = probeWithRetries()
+assert.equal(moved.player.sample(2100, 0, 55, { route: 'wifi', nackCount: 178 }), 0)
+assert.equal(moved.player.sample(2100, 0, 150, { route: 'wifi', nackCount: 183 }), moved.probe,
+  'a different route did not participate in the probe')
+
 console.log('browser bitrate policy tests passed')

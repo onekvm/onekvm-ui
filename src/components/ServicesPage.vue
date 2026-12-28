@@ -6,7 +6,7 @@ import { useMessage } from 'naive-ui'
 import { api, extensionTranslation, type ExtensionSummary, type ManagedService } from '@/api/client'
 import { currentLanguage, t } from '@/i18n/runtime'
 import { brandPluginIconUrl, namedPluginIcon } from '@/lib/plugin-icons'
-import { rustdeskAccessMessage, rustdeskActivationError } from '@/lib/rustdesk-settings'
+import { checkExtensionActivation } from '@/lib/extension-activation'
 import { bareHttpErrorStatus, extensionHostErrorText, hasExtensionHostErrorPrefix } from '@/lib/extension-host-error'
 
 import OneKVMServiceSettingsDrawer from './OneKVMServiceSettingsDrawer.vue'
@@ -104,12 +104,12 @@ async function perform(service: ManagedService, action: ServiceAction) {
   busy.value = `${service.id}:${action}`
   const previous = { running: service.running, enabled: service.enabled }
   try {
-    if (service.kind === 'extension' && service.provider_id === 'rustdesk' &&
-        (action === 'start' || action === 'restart' || action === 'enable')) {
-      const reason = rustdeskActivationError(await api.getExtension(service.provider_id), action)
+    const plugin = service.kind === 'extension' && service.provider_id && extensionsByID.value.get(service.provider_id)
+    if (plugin && (action === 'start' || action === 'restart' || action === 'enable')) {
+      const reason = await checkExtensionActivation(plugin, action)
       if (reason) {
-        message.error(rustdeskAccessMessage(reason, t))
-        emit('navigate', 'plugins/rustdesk')
+        message.error(reason)
+        emit('navigate', `plugins/${plugin.id}`)
         return
       }
     }

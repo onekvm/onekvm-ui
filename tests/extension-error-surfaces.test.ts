@@ -96,7 +96,24 @@ let notificationConfigFailure: Error | undefined
 const storageRequired = simplified.translation.settings.plugins.installationSpaceRequired
   .replace('{required}', '8192').replace('{available}', '4096')
 let installStatus = 'space'
+const accessFile = {
+  address: 'bind', authentication: 'secure', password: 'passphrase', minimumBytes: 8,
+  requireAuthentication: { default: 'Enable authentication' }, requirePassword: { default: 'Enter a passphrase' },
+  addressNotice: { default: 'Use a trusted network' },
+}
+const accessDeclaration = {
+  contributions: [{ point: 'web.service-access', id: 'network', version: 1 }],
+  settings_schema: { properties: {
+    bind: { type: 'string', format: 'network-address' },
+    service_enabled: { type: 'boolean' }, secure: { type: 'boolean' },
+    passphrase: { type: 'string', format: 'password', maxLength: 32 },
+  } },
+}
 const fixture = {
+  readAccess: async (url: string): Promise<unknown> => {
+    assert.match(url, /\/web\/network\.json$/)
+    return accessFile
+  },
   dialog: {} as { warning?: (options: { onPositiveClick: () => Promise<void> }) => void },
   APIError,
   components: fixtureComponents,
@@ -107,6 +124,7 @@ const fixture = {
     getExtension: permissionDenied,
     getExtensions: () => listCatalog(),
     getExtensionLayout: () => loadLayout(),
+    extensionAction: permissionDenied,
     serviceAction: permissionDenied,
     removeExtension: permissionDenied,
     getConfig: async () => ({ network: {}, video: {}, audio: {} }),
@@ -202,7 +220,7 @@ const fixture = {
 }
 
 const mocks: Record<string, string> = {
-  '@/api/client': 'const fixture=globalThis.__extensionViewFixture; export const api=fixture.api, APIError=fixture.APIError, extensionAssetURL=()=>"", extensionTranslation=value=>value, extensionLocalizedText=(_value,_language,fallback)=>fallback',
+  '@/api/client': 'const fixture=globalThis.__extensionViewFixture; export const api=fixture.api, APIError=fixture.APIError, extensionPagePath=(plugin,path)=>plugin.id+"/"+path, request=url=>fixture.readAccess(url), extensionAssetURL=()=>"", extensionTranslation=value=>value, extensionLocalizedText=(_value,_language,fallback)=>fallback',
   '@/i18n/runtime': 'export const currentLanguage={value:"zh"}, t=globalThis.__extensionViewFixture.translate, languageOptions={value:[]}, setLanguage=()=>{}',
   '@/extensions/pluginUi': 'export const ensureExtensionShell=async()=>{}, invokeExtensionShell=globalThis.__extensionViewFixture.install, validateExtensionSettings=()=>null, loadVueExtensionPage=async()=>{ throw Object.assign(new Error("onekvm-extension-host: permission denied"), {status:403}) }',
   '@/extensions/toolboxRuntime': 'export const loadExtensionTool=async()=>({component:globalThis.__extensionViewFixture.tool,dispose(){}})',
@@ -393,22 +411,21 @@ try {
     })
   })
 
-  await test('only off-device RustDesk bindings show the unencrypted direct IP notice', async () => {
+  await test('only declared non-loopback fields show the plugin notice, independent of ID', async () => {
     const original = loadLayout
-    loadLayout = async () => ({ sections: [{ title: 'Endpoint', settings: ['listen_address'] }] })
-    const settings_schema = { properties: { listen_address: { type: 'string', format: 'network-address' } } }
-    const hint = simplified.translation.settings.plugins.rustdeskDirectIp
+    loadLayout = async () => ({ sections: [{ title: 'Endpoint', settings: ['bind'] }] })
     try {
-      for (const [id, listen_address, visible] of [
-        ['rustdesk', '0.0.0.0', true],
-        ['rustdesk', '2001:db8::1', true],
-        ['rustdesk', '127.0.0.1', false],
-        ['rustdesk', '::1', false],
-        ['fixture', '0.0.0.0', false],
+      for (const [id, bind, declared, visible] of [
+        ['alpha', '0.0.0.0', true, true],
+        ['beta', '2001:db8::1', true, true],
+        ['alpha', '127.0.0.1', true, false],
+        ['beta', '::1', true, false],
+        ['alpha', '0.0.0.0', false, false],
       ] as const) {
-        const detail = { ...plugin, id, settings_schema, settings: { listen_address } }
+        const detail = { ...plugin, id, ...accessDeclaration, settings: { bind },
+          contributions: declared ? accessDeclaration.contributions : [] }
         await withView('ExtensionLayoutPage', { extension: detail }, async root => {
-          assert.equal(textContent(root).includes(hint), visible, id + ' ' + listen_address)
+          assert.equal(textContent(root).includes(accessFile.addressNotice.default), visible, id + ' ' + bind)
         })
       }
     } finally {
@@ -416,13 +433,14 @@ try {
     }
   })
 
-  await test('RustDesk shortcuts check current access settings and keep a stopped service stopped on refusal', async () => {
-    const rustdesk = { ...plugin, id: 'rustdesk', name: 'RustDesk', has_page: true }
-    const row = { id: 'extension.rustdesk.server', kind: 'extension', provider_id: 'rustdesk',
-      name: 'RustDesk', actions: ['start', 'stop'], running: false, enabled: true }
-    const settings = { service_enabled: false, access_control_enabled: true, listen_address: '0.0.0.0' }
-    const detail = { ...rustdesk, services: [row], settings, secrets_configured: [] as string[] }
+  await test('service shortcuts check current settings and route errors to the provider', async () => {
+    const summary = { ...plugin, id: 'demo', has_page: true, has_settings: true }
+    const row = { id: 'extension.demo.server', kind: 'extension', provider_id: summary.id,
+      name: 'Demo server', actions: ['start', 'stop'], running: false, enabled: true }
+    const settings = { service_enabled: false, secure: true, bind: '0.0.0.0' }
+    const detail = { ...plugin, id: summary.id, ...accessDeclaration, services: [row], settings, secrets_configured: [] as string[] }
     const original = { ...fixture.api }
+    const read = fixture.readAccess
     const calls: unknown[][] = []
     const routes: string[] = []
     const oldServices = getServices
@@ -435,46 +453,59 @@ try {
     try {
       await withView('ExtensionServiceRecovery', { extension: detail }, async root => {
         await interact(root, fixture.translate('settings.plugins.startService', 'Start'))
-        assert.equal(notices.at(-1), simplified.translation.settings.plugins.rustdeskPasswordLength)
+        assert.equal(notices.at(-1), accessFile.requirePassword.default)
         assert.deepEqual(calls, [])
       })
       await withView('ServicesPage', {
-        extensions: [rustdesk], onNavigate: (route: string) => routes.push(route),
+        extensions: [summary], onNavigate: (route: string) => routes.push(route),
       }, async root => {
-        const start = fixture.translate('settings.advancedSettings.servicesPage.start', 'Start') + ' RustDesk'
+        const start = fixture.translate('settings.advancedSettings.servicesPage.start', 'Start') + ' Demo server'
         await interact(root, start)
-        assert.deepEqual(routes, ['plugins/rustdesk'])
+        assert.deepEqual(routes, ['plugins/demo'])
         assert.deepEqual(calls, [])
-        detail.secrets_configured = ['/password']
+        fixture.readAccess = permissionDenied
+        await interact(root, start)
+        assert.equal(notices.at(-1), simplified.translation.settings.plugins.accessCheckFailed)
+        assert.deepEqual(calls, [])
+        fixture.readAccess = read
+        detail.secrets_configured = ['/passphrase']
         await interact(root, start)
         assert.deepEqual(calls, [[row.id, 'start']])
       })
     } finally {
+      fixture.readAccess = read
       Object.assign(fixture.api, original)
       getServices = oldServices
       Reflect.deleteProperty(globalThis, 'window')
     }
   })
 
-  await test('enabling RustDesk with legacy remote settings requires consent to leave the service off', async () => {
-    const rustdesk = { ...plugin, id: 'rustdesk', name: 'RustDesk', enabled: false, kind: 'protocol' }
-    const settings = { service_enabled: true, access_control_enabled: false, listen_address: '0.0.0.0' }
+  await test('enabling with old remote settings requires consent to leave the service off', async () => {
+    const summary = { ...plugin, enabled: false, kind: 'protocol', has_page: true, has_settings: true }
+    const settings = { service_enabled: true, secure: false, bind: '0.0.0.0' }
     const original = { ...fixture.api }
     const updates: unknown[][] = []
     let confirm: (() => Promise<void>) | undefined
     fixture.dialog.warning = options => { confirm = options.onPositiveClick }
     Object.assign(fixture.api, {
-      getExtension: async () => ({ ...rustdesk, settings }),
-      getExtensions: async () => [rustdesk],
+      getExtension: async () => ({ ...summary, ...accessDeclaration, settings }),
+      getExtensions: async () => [summary],
       updateExtension: async (...args: unknown[]) => { updates.push(args) },
+      extensionAction: async (...args: unknown[]) => { updates.push(args) },
     })
     try {
-      await withView('ExtensionManager', { active: true, catalog: [rustdesk] }, async root => {
+      await withView('ExtensionManager', { active: true, catalog: [summary] }, async root => {
         await interact(root, fixture.translate('settings.plugins.enable', 'Enable'))
         assert.deepEqual(updates, [])
         assert.ok(confirm)
         await confirm()
-        assert.deepEqual(updates, [['rustdesk', { enabled: true, settings: { service_enabled: false } }]])
+        assert.deepEqual(updates, [[summary.id, { enabled: true, settings: { service_enabled: false } }]])
+      })
+      updates.length = 0
+      Object.assign(fixture.api, { getExtension: async () => ({ ...summary, settings }) })
+      await withView('ExtensionManager', { active: true, catalog: [summary] }, async root => {
+        await interact(root, fixture.translate('settings.plugins.enable', 'Enable'))
+        assert.deepEqual(updates, [[summary.id, 'enable']])
       })
     } finally {
       delete fixture.dialog.warning

@@ -19,7 +19,7 @@ import { currentLanguage, t } from '@/i18n/runtime'
 import { extensionHostErrorText } from '@/lib/extension-host-error'
 import { pluginIcon } from '@/lib/plugin-icons'
 import { useAsyncDialog } from '@/composables/useAsyncDialog'
-import { rustdeskAccessMessage, rustdeskActivationError } from '@/lib/rustdesk-settings'
+import { checkExtensionActivation } from '@/lib/extension-activation'
 import ExtensionDetailsModal from './ExtensionDetailsModal.vue'
 import ExtensionPermissionList from './ExtensionPermissionList.vue'
 import InstallEnableOption from './InstallEnableOption.vue'
@@ -388,16 +388,16 @@ async function setEnabled(status: ExtensionSummary, enabled: boolean) {
 		}
 	}
   const key = `${status.id}:toggle`
-  if (enabled && status.id === 'rustdesk') {
+  if (enabled) {
     busy.value = key
     try {
-      const reason = rustdeskActivationError(await api.getExtension(status.id), 'enable')
+      const reason = await checkExtensionActivation(status, 'enable')
       if (reason) {
         // A disabled plugin has no settings page. Offer a way to configure it
         // without starting the previously enabled listener.
         dialog.warning({
-          title: t('settings.plugins.rustdeskEnableIdle', 'Enable RustDesk with the service off?'),
-          content: rustdeskAccessMessage(reason, t),
+          title: replace(t('settings.plugins.enableIdle', 'Enable {name} with the service off?'), { name: extensionName(status) }),
+          content: reason,
           positiveText: t('settings.plugins.enablePluginOnly', 'Enable plugin only'),
           negativeText: t('common.cancel', 'Cancel'),
           onPositiveClick: () => execute(

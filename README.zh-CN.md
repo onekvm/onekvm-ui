@@ -105,6 +105,8 @@ OneKVM 扩展可以提供：
 - 由设置 Schema 驱动、宿主渲染的 Layout 页面；
 - 复用宿主 Vue 和 Naive UI 运行时的可信 Vue 页面。
 
+Layout 页面可以声明[服务访问规则](docs/extension-service-access-v1.md)，用于保存设置、启用插件和启动服务前的检查。
+
 可信 Vue 接口见 [Extension Vue Page API v1](docs/extension-vue-page-v1.md)。
 扩展页面只能访问自身资源、设置、路由和 manifest 声明的 Controller 方法。
 

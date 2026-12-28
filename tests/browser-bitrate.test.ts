@@ -14,7 +14,7 @@ function harness() {
     view.setUint32(0, 0x4f4b4253); view.setUint32(4, maximum); view.setUint32(8, cap)
     controller.status(message)
   }
-  function sample(kbps = 2800, loss = 0, rtt = 2, options: {
+  function sample(kbps = 2800, loss = 0, rtt: number | null = 2, options: {
     gap?: number; hidden?: boolean; decodeMs?: number; frames?: number; route?: string
     nackCount?: number; packets?: number
   } = {}) {
@@ -312,5 +312,77 @@ assert.equal(throttled.sample(1707, 0, 54, { packets: 149, nackCount: 300 }), de
   'the previous queue drained without a cut to 843')
 assert.ok(throttled.sample(900, 90, 156, { packets: 100, nackCount: 350 }) < 900,
   'renewed loss can still cut the acknowledged cap')
+
+// A busy stream may sit just above its soft cap for the entire recovery.
+// Pin the hardware maximum so changes of mode cannot hide a cap change.
+const paced = 0x4f4b4250, normal = 0x4f4b4251
+function nearCap(cap = 4000) {
+  const player = harness()
+  player.status(cap, cap)
+  for (let i = 0; i < 10; i++) player.sample(cap, 0, 50, { nackCount: 100 })
+  assert.equal(player.sample(cap, 10, 50, { nackCount: 105 }), cap)
+  assert.equal(player.modes.at(-1), paced)
+  return player
+}
+
+const recovered = nearCap()
+for (let i = 0; i < 9; i++) {
+  assert.equal(recovered.sample(4100, 0, 51, { nackCount: 105 }), 4000)
+  assert.equal(recovered.modes.at(-1), paced)
+}
+assert.equal(recovered.sample(4100, 0, 51, { nackCount: 105 }), 4000)
+assert.equal(recovered.modes.at(-1), normal, 'stop pacing large pictures on a recovered busy path')
+recovered.sample(4100, 0, 51, { nackCount: 105 })
+assert.equal(recovered.modes.at(-1), normal, 'reassert the mode even if the last command was lost')
+recovered.sample(4100, 0, 120, { nackCount: 106 })
+assert.equal(recovered.modes.at(-1), paced, 'return to pacing on the first new queue signal')
+
+for (const condition of ['missing NACKs', 'NACK', 'reset', 'loss', 'delay', 'missing RTT',
+  'slow decoder', 'stalled', 'burst', 'gap', 'no video'] as const) {
+  const player = nearCap()
+  const previous = condition === 'reset' ? 106 : condition === 'NACK' ? 104 : 105
+  for (let i = 0; i < 9; i++) player.sample(4100, 0, 51, { nackCount: previous })
+  if (condition === 'no video') player.controller.sample([], 51, 'lan', true)
+  else {
+    player.sample(condition === 'burst' ? 5200 : 4100, condition === 'loss' ? 1 : 0,
+      condition === 'delay' ? 61 : condition === 'missing RTT' ? null : 51, {
+        nackCount: condition === 'missing NACKs' ? undefined : 105,
+        decodeMs: condition === 'slow decoder' ? 35 : 1,
+        frames: condition === 'stalled' ? 0 : 60, gap: condition === 'gap' ? 2000 : 1000,
+      })
+    assert.equal(player.modes.at(-1), paced, condition)
+  }
+  const fresh = () => player.sample(4100, 0, 51, { nackCount: 105 })
+  if (condition === 'missing NACKs') fresh() // Need two reports to compare the counter.
+  for (let i = 0; i < 4; i++) {
+    fresh()
+    assert.equal(player.modes.at(-1), paced, 'require five fresh reports after ' + condition)
+  }
+  fresh()
+  assert.equal(player.modes.at(-1), normal, 'resume after ' + condition)
+}
+
+for (const condition of ['route', 'hidden', 'pause'] as const) {
+  const player = nearCap()
+  for (let i = 0; i < 9; i++) player.sample(4100, 0, 51, { nackCount: 105 })
+  const route = condition === 'route' ? 'wifi' : 'lan'
+  const fresh = () => player.sample(4100, 0, 51, { nackCount: 105, route })
+  assert.equal(player.sample(4100, 0, 51, { nackCount: 105, route,
+    hidden: condition === 'hidden', gap: condition === 'pause' ? 5000 : 1000 }), 0)
+  if (condition === 'hidden') assert.equal(fresh(), 0)
+  for (let i = 0; i < 9; i++) {
+    fresh()
+    assert.equal(player.modes.at(-1), paced, 'restart the observation window after ' + condition)
+  }
+  fresh()
+  assert.equal(player.modes.at(-1), normal, condition)
+}
+
+const below = nearCap(2800)
+for (let i = 0; i < 15; i++) below.sample(2800, 0, 51, { nackCount: 105 })
+assert.equal(below.modes.at(-1), paced, 'keep the wire budget below the recovery ceiling')
+const quiet = nearCap()
+for (let i = 0; i < 10; i++) quiet.sample(800, 0, 51)
+assert.equal(quiet.modes.at(-1), normal, 'retain the existing low-utilization exit without NACK stats')
 
 console.log('browser bitrate policy tests passed')

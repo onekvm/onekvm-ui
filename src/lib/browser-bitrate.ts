@@ -28,6 +28,7 @@ export class BrowserBitrate {
   private route: string | null = null
   private paced = false
   private pacingClean = 0
+  private steadyDelivery = 0
   private decodeMs = 0
   private lowFrames = 0
   private severeLossRun = 0
@@ -58,6 +59,7 @@ export class BrowserBitrate {
     // residual loss from the initial burst must not keep halving the estimate.
     if (this.accepted > 0 && this.accepted < oldAccepted) {
       this.startup = false
+      this.steadyDelivery = 0
       // The encoder can throttle a change across several stats intervals.
       // Samples spent retrying it don't describe the newly accepted cap.
       this.lastChange = this.lastSample
@@ -91,6 +93,7 @@ export class BrowserBitrate {
     this.clean = 0
     this.congested = 0
     this.pacingClean = 0
+    this.steadyDelivery = 0
     this.decodeMs = 0
     this.lowFrames = 0
     this.severeLossRun = 0
@@ -103,7 +106,7 @@ export class BrowserBitrate {
       const item = stat as Stat
       if (item.type === 'inbound-rtp' && (item.kind ?? item.mediaType) === 'video' && !item.isRemote) video = item
     })
-    if (!video) { this.query(); return }
+    if (!video) { this.steadyDelivery = 0; this.query(); return }
     const next: Snapshot = {
       id: video.id, time: video.timestamp, bytes: value(video, 'bytesReceived'),
       packets: value(video, 'packetsReceived'), lost: value(video, 'packetsLost'),
@@ -129,6 +132,7 @@ export class BrowserBitrate {
       this.busy = 0
       this.minimumRtt = rttMs !== null && rttMs >= 0 ? rttMs : Infinity
       this.clean = this.congested = this.pacingClean = 0
+      this.steadyDelivery = 0
       this.decodeMs = 0
       this.lowFrames = 0
       this.severeLossRun = 0
@@ -136,6 +140,7 @@ export class BrowserBitrate {
       return
     }
     if (!this.maximum || !this.accepted) {
+      this.steadyDelivery = 0
       this.send(this.maximum)
       return
     }
@@ -161,6 +166,16 @@ export class BrowserBitrate {
     // Decoder load/freeze alone is not evidence of a bandwidth bottleneck.
     const pressure = lossPressure || queued || (delayMs > 100 && loss >= 0.005)
     const healthy = !pressure && received > 0 && loss < 0.005 && this.decodeMs < 25
+    // A busy encoder may never dip below 95% of its cap. Pacing each large
+    // picture then stalls presentation even after the queue has drained.
+    // Require fresh, uninterrupted delivery without even repaired losses.
+    const steady = this.paced && healthy && route !== null && elapsed <= 1500
+      && rttMs !== null && rttMs >= 0 && rttMs <= this.minimumRtt + 10
+      && next.nacks !== null && next.nacks === previous.nacks
+      && Number.isFinite(video.packetsLost) && next.lost === previous.lost
+      && frames * 1000 >= 10 * elapsed && next.decode > previous.decode
+      && kbps >= this.accepted * 0.7 && kbps <= this.accepted * 1.2
+    this.steadyDelivery = steady ? this.steadyDelivery + 1 : 0
     // Retry lost or throttled cuts, but never insist on an unconfirmed
     // increase when the evidence that justified it is gone.
     if (this.pending !== null) {
@@ -175,7 +190,8 @@ export class BrowserBitrate {
     this.severeLossRun = severeLoss ? this.severeLossRun + 1 : 0
     if (pressure) this.paced = true
     this.pacingClean = !pressure ? this.pacingClean + 1 : 0
-    if (this.paced && this.pacingClean >= 10 && this.accepted >= RECOVERY_KBPS && kbps <= this.accepted * 0.95) {
+    if (this.paced && this.pacingClean >= 10 && this.accepted >= RECOVERY_KBPS
+      && (kbps <= this.accepted * 0.95 || this.steadyDelivery >= 5)) {
       this.paced = false
     }
     this.congested = pressure ? this.congested + 1 : 0

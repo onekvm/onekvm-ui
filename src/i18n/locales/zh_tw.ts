@@ -756,6 +756,7 @@ const zh_tw = {
       advancedSettings: {
       windowWarning: '繼續播放影片時開啟進階設定視窗，可能使低效能裝置過載，導致影片卡頓或回應變慢。建議前往設定頁；返回後影片會重新連線。',
       openPage: '前往設定',
+      panelLoadFailed: '無法載入這些設定，請重新整理頁面後再試。',
       openWindow: '視窗設定',
         title: '進階設定',
         groups: {

@@ -2,13 +2,14 @@
 import { computed, defineAsyncComponent, h, onBeforeUnmount, shallowRef } from 'vue'
 import { Settings } from '@/icons'
 import { t } from '@/i18n/runtime'
-import type { OneKVMStatus } from '@/api/client'
+import type { ExtensionSummary, OneKVMStatus } from '@/api/client'
 import type { MediaTransferState } from '@/lib/media-transfer'
 import { registerConsoleWindowLayer } from '@/composables/useConsoleWindowLayer'
 import ToolWindow from './toolbox/ToolWindow.vue'
 import AdvancedSettingsLoading from './AdvancedSettingsLoading.vue'
 
 const props = defineProps<{
+  requestCatalog: () => Promise<ExtensionSummary[]>
   status: OneKVMStatus | null
   canChangeVideo: boolean
   videoSessionId: string
@@ -47,6 +48,7 @@ defineExpose({ focus })
       @focus="focus" @update:state="setState" @close="emit('close')">
       <template #title-icon><Settings :size="18" /></template>
       <Page :embedded="true" :status="props.status" :route="route" :can-change-video="canChangeVideo"
+        :request-catalog="requestCatalog"
         :video-session-id="videoSessionId" :media-transfer="mediaTransfer"
         @navigate="route = $event" @close="emit('close')" @restore-media-transfer="emit('restore-media-transfer')" />
     </ToolWindow>

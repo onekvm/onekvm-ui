@@ -7,7 +7,8 @@ import { useTransport } from '@/composables/useTransport'
 import { videoBitrateInRange } from '@/lib/video-bitrate'
 import { normalizeDisplayVideo, saveDisplayConfig, type CheckDisplayConfig, type DisplayConfigCheck } from '@/lib/display-config'
 import { onekvm } from '@/lib/onekvm'
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
+import { usePanelRequest } from '@/composables/usePanelRequest'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
 import {
   ArrowLeft,
   Activity,
@@ -50,7 +51,7 @@ import {
   Volume2,
   Wifi,
 } from '@/icons'
-import { NIcon, useMessage, type DropdownOption } from 'naive-ui'
+import { NAlert, NIcon, useMessage, type DropdownOption } from 'naive-ui'
 
 import { useThemeMenu } from '@/composables/useThemeMenu'
 import { oneKVMThemeCSSVariables } from '@/theme/model'
@@ -125,24 +126,15 @@ import DiscoverySettingsForm from './DiscoverySettingsForm.vue'
 import MarketplaceInstallDialog from './MarketplaceInstallDialog.vue'
 import NetworkInterfaceManager from './NetworkInterfaceManager.vue'
 import NetworkSharingSettings from './NetworkSharingSettings.vue'
-import FirewallSettingsPage from './FirewallSettingsPage.vue'
 import ProxySettingsForm from './ProxySettingsForm.vue'
 import WebRtcIceSettingsForm from './WebRtcIceSettingsForm.vue'
 import ExtensionManager from './ExtensionManager.vue'
-import ResourceMonitorPage from './ResourceMonitorPage.vue'
-import OnlineSessionsPage from './OnlineSessionsPage.vue'
-import LogsPage from './LogsPage.vue'
-import ServicesPage from './ServicesPage.vue'
-import SecuritySettingsPage from './SecuritySettingsPage.vue'
-import NotificationSettingsPage from './NotificationSettingsPage.vue'
 import StaticRoutesForm from './StaticRoutesForm.vue'
-import TimezoneMap from './TimezoneMap.vue'
 import SystemUpdateSourceSelector, { type UpdateMethod } from './SystemUpdateSourceSelector.vue'
 import SystemUpdatePreflight from './SystemUpdatePreflight.vue'
 import SystemUpdateVersions from './SystemUpdateVersions.vue'
 import { timezones } from '@/lib/timezones'
 import KeyboardShortcutEditor from './KeyboardShortcutEditor.vue'
-import UserManagement from './UserManagement.vue'
 import USBSettingsForm from './USBSettingsForm.vue'
 import AdvancedSettingsLoading from './AdvancedSettingsLoading.vue'
 import MediaTransferIndicator from './MediaTransferIndicator.vue'
@@ -155,6 +147,27 @@ import SystemMemorySpec from './SystemMemorySpec.vue'
 import SystemCertificateFingerprint from './SystemCertificateFingerprint.vue'
 import SystemUSBADBDebug from './SystemUSBADBDebug.vue'
 import SystemSpecBadge from './SystemSpecBadge.vue'
+
+// Keep independent panels out of the initial system overview download.
+function lazyPanel<T extends Component>(loader: () => Promise<{ default: T }>) {
+  return defineAsyncComponent<T>({
+    loader,
+    loadingComponent: () => h(AdvancedSettingsLoading, { embedded: true }),
+    errorComponent: () => h(NAlert, { type: 'error', showIcon: false }, {
+      default: () => t('settings.advancedSettings.panelLoadFailed', 'Could not load these settings. Reload the page and try again.'),
+    }),
+  })
+}
+
+const FirewallSettingsPage = lazyPanel(() => import('./FirewallSettingsPage.vue'))
+const ResourceMonitorPage = lazyPanel(() => import('./ResourceMonitorPage.vue'))
+const OnlineSessionsPage = lazyPanel(() => import('./OnlineSessionsPage.vue'))
+const LogsPage = lazyPanel(() => import('./LogsPage.vue'))
+const ServicesPage = lazyPanel(() => import('./ServicesPage.vue'))
+const SecuritySettingsPage = lazyPanel(() => import('./SecuritySettingsPage.vue'))
+const NotificationSettingsPage = lazyPanel(() => import('./NotificationSettingsPage.vue'))
+const TimezoneMap = lazyPanel(() => import('./TimezoneMap.vue'))
+const UserManagement = lazyPanel(() => import('./UserManagement.vue'))
 
 type Section = string
 const recoveryEntryOpen = shallowRef(false)
@@ -204,6 +217,7 @@ function routeFromSection(value: Section) {
 }
 
 const props = defineProps<{
+  requestCatalog: () => Promise<ExtensionSummary[]>
   embedded?: boolean
   status: OneKVMStatus | null
   route: string
@@ -256,7 +270,8 @@ const extensionsLoaded = ref(false)
 const extensionsLoading = ref(false)
 const extensionLoading = ref(false)
 const extensionError = ref('')
-const loading = ref(true)
+// Avoid mounting a second spinner over panels that load their own data.
+const loading = ref(sectionNeedsConfig(lastDetailSection.value))
 const saving = ref(false)
 const pendingDisplayCheck = shallowRef<{ status: 'not-applied' | 'unknown'; check: CheckDisplayConfig }>()
 watch(() => config.value?.video, () => {
@@ -579,6 +594,7 @@ const sections = computed<SidebarSection[]>(() => {
 
 const visibleSections = computed(() => sections.value.filter((item) => !item.parent || pluginsExpanded.value))
 const paneSection = computed(() => (isSettingsIndex(section.value) ? lastDetailSection.value : section.value))
+const requestServices = usePanelRequest(() => paneSection.value === 'services', api.getServices)
 const deviceUptime = computed(() => {
   clockTick.value
   return statusEvents.currentUptime() ?? props.status?.uptime_seconds ?? 0
@@ -1223,7 +1239,7 @@ async function loadExtensionsData() {
   extensionsLoading.value = true
   extensionError.value = ''
   try {
-    updateExtensions(await api.getExtensions())
+    updateExtensions(await props.requestCatalog())
   } catch (reason) {
     extensionError.value = extensionHostErrorText(reason, t)
     extensionsLoaded.value = true
@@ -2410,7 +2426,7 @@ watch(() => [props.status?.audio.enabled, props.status?.audio.source, props.stat
               </section>
 
               <section v-else-if="paneSection === 'services'" class="advanced-settings-section">
-                <ServicesPage :extensions="extensions" @navigate="navigateFromService" />
+                <ServicesPage :extensions="extensions" :request-services="requestServices" @navigate="navigateFromService" />
               </section>
 
               <section v-else-if="paneSection === 'security'" class="advanced-settings-section">

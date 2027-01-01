@@ -757,6 +757,7 @@ const en = {
       advancedSettings: {
       windowWarning: 'Opening a settings window while video is playing may overload lower-performance devices, causing video stutter or slower responses. Opening the settings page is recommended; video reconnects when you return.',
       openPage: 'Open settings page',
+      panelLoadFailed: 'Could not load these settings. Reload the page and try again.',
       openWindow: 'Open settings window',
         title: 'Advanced settings',
         groups: {

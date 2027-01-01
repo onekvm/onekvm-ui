@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, shallowRef, watch, type Component } from 'vue'
+import AdvancedSettingsLoading from './AdvancedSettingsLoading.vue'
 import { Box, CheckCircle2, FileUp, Info, PackageCheck, Play, PowerOff, Save, Trash2, Upload, X } from '@/icons'
 import { useMessage } from 'naive-ui'
 
@@ -574,7 +575,8 @@ watch([() => props.focus, extensions], ([focus]) => {
     </header>
 
     <n-alert v-if="loadError" type="error" :show-icon="false">{{ loadError }}</n-alert>
-    <n-spin class="extension-content-spin" :show="catalogPending" :aria-busy="catalogPending">
+    <AdvancedSettingsLoading v-if="catalogPending && extensions.length === 0" embedded />
+    <n-spin v-else class="extension-content-spin" :show="catalogPending" :aria-busy="catalogPending">
       <n-empty v-if="!catalogPending && extensions.length === 0" :description="t('settings.plugins.empty', 'No plugins available')" />
       <ul v-else class="extension-list">
         <li v-for="status in extensions" :key="status.id" class="extension-item">

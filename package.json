@@ -22,7 +22,7 @@
     "test:authorized-keys": "node --experimental-strip-types tests/authorized-keys.test.ts",
     "test:network-dns": "node --experimental-strip-types tests/network-dns.test.ts",
     "test:network-config": "node --experimental-strip-types tests/network-config.test.ts && node --experimental-strip-types tests/network-environment.test.ts && node --experimental-strip-types tests/wireguard-mtu.test.ts",
-    "test:settings-nav": "node --experimental-strip-types tests/settings-nav.test.ts",
+    "test:settings-nav": "node --experimental-strip-types tests/settings-nav.test.ts && node --experimental-strip-types tests/panel-request.test.ts",
     "test:notifications": "node --experimental-strip-types tests/notifications.test.ts && node --experimental-strip-types tests/notification-channels.test.ts",
     "test:audio-settings": "node --experimental-strip-types tests/audio-settings.test.ts",
     "test:firewall": "node --experimental-strip-types tests/firewall-draft.test.ts",

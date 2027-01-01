@@ -50,6 +50,7 @@ import { audioPlaybackAvailable } from '@/lib/audio-settings'
 import { effectiveVideoCodec } from '@/lib/video-transport'
 import { loadLocalShortcuts, saveLocalShortcuts } from '@/lib/keyboard-shortcuts'
 import { statusEvents } from '@/lib/status-events'
+import { usePanelRequest } from '@/composables/usePanelRequest'
 import { t } from '@/i18n/runtime'
 import { loadExtensionShells, loadExtensionToolbars } from '@/extensions/pluginUi'
 import { clearExtensionConsoles, syncExtensionConsoles } from '@/extensions/consoleRuntime'
@@ -68,8 +69,17 @@ import { CONSOLE_PROBLEMS } from '@/lib/console-problem-registry'
 import KeyboardLockOverlay from './KeyboardLockOverlay.vue'
 
 const AccountDrawer = defineAsyncComponent(() => import('./AccountDrawer.vue'))
+let settingsPageLoad: Promise<typeof import('./AdvancedSettingsPage.vue')> | undefined
+function loadSettingsPage() {
+  if (!settingsPageLoad) {
+    settingsPageLoad = import('./AdvancedSettingsPage.vue')
+    // Let mounting retry if the early request failed during navigation.
+    void settingsPageLoad.catch(() => { settingsPageLoad = undefined })
+  }
+  return settingsPageLoad
+}
 const AdvancedSettingsPage = defineAsyncComponent({
-  loader: () => import('./AdvancedSettingsPage.vue'),
+  loader: loadSettingsPage,
   loadingComponent: AdvancedSettingsLoading,
   delay: 0,
 })
@@ -136,6 +146,10 @@ const toolbarStageStyle = computed(() => ({
 const settingsWindowOpen = shallowRef(false)
 const settingsWindow = useTemplateRef<InstanceType<typeof AdvancedSettingsWindow>>('settingsWindow')
 const advancedSettingsOpen = ref(isAdvancedSettingsRoute(window.location.hash))
+const requestSettingsCatalog = usePanelRequest(
+  () => canSettings.value && (advancedSettingsOpen.value || settingsWindowOpen.value),
+  api.getExtensions,
+)
 const advancedSettingsRoute = ref(advancedRouteFromHash(window.location.hash))
 const consoleWorkspace = ref<HTMLElement | null>(null)
 const controlToolbar = ref<{ dismissOverlays: () => void } | null>(null)
@@ -495,7 +509,10 @@ async function syncRoute() {
     return
   }
   if (advanced && !advancedSettingsOpen.value) {
-    await closeSession()
+    // Fetch the page while the console disconnects. Mount only after release.
+    const closing = closeSession()
+    void loadSettingsPage()
+    await closing
     if (window.location.hash !== hash) return
   }
   advancedSettingsOpen.value = advanced
@@ -649,6 +666,7 @@ onBeforeUnmount(() => {
     <KeyboardLockOverlay :changes="keyboardLockChanges" />
     <ConsoleWindowTransition :show="settingsWindowOpen && canSettings && !advancedSettingsOpen" @after-leave="afterSettingsWindowLeave">
       <AdvancedSettingsWindow ref="settingsWindow"
+      :request-catalog="requestSettingsCatalog"
       :status="status" :can-change-video="canChangeVideo" :video-session-id="state.webRTCSessionId" :media-transfer="mediaTransfer"
       @close="closeSettingsWindow" @focus="focusSettingsWindow"
       @restore-media-transfer="virtualMediaPopover?.restoreUploadDialog()" />
@@ -664,6 +682,7 @@ onBeforeUnmount(() => {
     <Transition name="onekvm-page-loading" @after-leave="focusConsole">
       <div v-if="advancedSettingsOpen" class="advanced-settings-layer">
         <AdvancedSettingsPage
+          :request-catalog="requestSettingsCatalog"
           :status="status"
           :route="advancedSettingsRoute"
           :can-change-video="canChangeVideo"

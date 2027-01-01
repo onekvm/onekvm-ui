@@ -756,6 +756,7 @@ const zh = {
       advancedSettings: {
       windowWarning: '继续播放视频时打开高级设置窗口，可能使低性能设备过载，导致视频卡顿或响应变慢。建议跳转到设置页；返回后视频会重新连接。',
       openPage: '跳转设置',
+      panelLoadFailed: '无法加载这些设置，请刷新页面后重试。',
       openWindow: '窗口设置',
         title: '高级设置',
         groups: {

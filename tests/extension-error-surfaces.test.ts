@@ -472,6 +472,7 @@ try {
         assert.deepEqual(calls, [])
       })
       await withView('ServicesPage', {
+        requestServices: fixture.api.getServices,
         extensions: [summary], onNavigate: (route: string) => routes.push(route),
       }, async root => {
         const start = fixture.translate('settings.advancedSettings.servicesPage.start', 'Start') + ' Demo server'
@@ -557,7 +558,7 @@ try {
   await test('advanced settings maps catalog, details, and environment preparation failures', async () => {
     const windowFixture = settingsWindow()
     Object.assign(globalThis, { window: windowFixture })
-    const settings = { status: null, canChangeVideo: false, videoSessionId: '', mediaTransfer: {} }
+    const settings = { status: null, canChangeVideo: false, videoSessionId: '', mediaTransfer: {}, requestCatalog: fixture.api.getExtensions }
     try {
       await withView('AdvancedSettingsPage', { ...settings, route: 'plugins' }, async root => {
         checkAlert(root, forbidden)
@@ -586,7 +587,7 @@ try {
     const browser = settingsWindow()
     const resize = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
     Object.assign(globalThis, { window: browser, ResizeObserver: class { observe() {} disconnect() {} } })
-    const settings = { status: null, canChangeVideo: true, videoSessionId: '', mediaTransfer: {}, route: 'display' }
+    const settings = { status: null, canChangeVideo: true, videoSessionId: '', mediaTransfer: {}, route: 'display', requestCatalog: fixture.api.getExtensions }
     let reads = 0, checks = 0, writable = false, bitrate = 2000
     Object.assign(fixture.api, {
       getConfig: async () => {
@@ -669,6 +670,7 @@ try {
       element.props.role === 'status' && textContent(element).trim() === display.saveUnknown
     try {
       await withView('AdvancedSettingsPage', {
+        requestCatalog: fixture.api.getExtensions,
         status: null, canChangeVideo: true, videoSessionId: '', mediaTransfer: {}, route: 'display',
       }, async root => {
         assert.deepEqual(calls.splice(0), ['GET'])
@@ -747,7 +749,7 @@ try {
     } })
     try {
       getServices = async () => { throw new APIError('HTTP 500', 500) }
-      await withView('ServicesPage', { extensions: [] }, async root => {
+      await withView('ServicesPage', { extensions: [], requestServices: fixture.api.getServices }, async root => {
         checkAlert(root, simplified.translation.settings.plugins.operationFailedWithStatus.replace('{status}', '500'))
         getServices = async () => { throw new APIError('connect system bus: Connection refused', 500) }
         await refresh()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdvancedSettingsLoading from './AdvancedSettingsLoading.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type Component } from 'vue'
 import { Box, Clock3, Database, Play, RotateCw, Server, ServerCog, Settings2, Shield, Square, SquareTerminal } from '@/icons'
 import { useMessage } from 'naive-ui'
@@ -13,10 +14,13 @@ import OneKVMServiceSettingsDrawer from './OneKVMServiceSettingsDrawer.vue'
 import SSHServiceSettingsDrawer from './SSHServiceSettingsDrawer.vue'
 import ZramServiceSettingsDrawer from './ZramServiceSettingsDrawer.vue'
 
-const props = defineProps<{ extensions: ExtensionSummary[] }>()
+const props = defineProps<{
+  extensions: ExtensionSummary[]
+  requestServices: () => Promise<ManagedService[]>
+}>()
 const emit = defineEmits<{ navigate: [route: string] }>()
 const services = ref<ManagedService[]>([])
-const loading = ref(false)
+const loading = ref(true)
 const refreshing = ref(false)
 const busy = ref('')
 const error = ref('')
@@ -86,7 +90,7 @@ async function refresh(showSpinner = false) {
   refreshing.value = true
   if (showSpinner) loading.value = true
   try {
-    services.value = await api.getServices()
+    services.value = await props.requestServices()
     error.value = ''
   } catch (reason) {
     error.value = bareHttpErrorStatus(reason) || hasExtensionHostErrorPrefix(reason)
@@ -189,8 +193,9 @@ onBeforeUnmount(() => {
 <template>
   <section class="services-page">
     <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
-    <n-spin :show="loading">
-      <n-empty v-if="!loading && services.length === 0" :description="t('settings.advancedSettings.servicesPage.empty', 'No services registered')" />
+    <AdvancedSettingsLoading v-if="loading" embedded />
+    <div v-else>
+      <n-empty v-if="services.length === 0 && !error" :description="t('settings.advancedSettings.servicesPage.empty', 'No services registered')" />
       <section v-for="group in groups" :key="group.kind" class="services-group">
         <header>
           <h2>{{ group.title }}</h2>
@@ -274,7 +279,7 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </section>
-    </n-spin>
+    </div>
     <OneKVMServiceSettingsDrawer v-model:show="onekvmSettingsOpen" />
     <SSHServiceSettingsDrawer v-model:show="sshSettingsOpen" />
     <ZramServiceSettingsDrawer v-model:show="zramSettingsOpen" />

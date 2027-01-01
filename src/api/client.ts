@@ -2028,7 +2028,7 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
-  getConfigSchema: (webRTCSessionId = '') => request<ConfigSchema>('/api/config/schema', {
+  getConfigSchema: (webRTCSessionId = '') => request<ConfigSchema>('/api/config/schema?include_json_schema=false', {
     headers: webRTCSessionId ? { 'X-OneKVM-WebRTC-Session': webRTCSessionId } : undefined,
   }),
   getAudioConfig: () => request<OneKVMConfig['audio']>('/api/config/audio', { cache: 'no-store' }),
@@ -2135,7 +2135,7 @@ export const api = {
   getSessions: () => request<OnlineSession[]>('/api/sessions', { cache: 'no-store' }),
   getLogs: async (lines = 250) =>
     (await request<LogResponse>(`/api/logs?lines=${encodeURIComponent(lines)}`)).lines,
-  getServices: () => request<ManagedService[]>('/api/services'),
+  getServices: (signal?: AbortSignal) => request<ManagedService[]>('/api/services', { signal }),
   getUSBADBDebug: () => request<USBADBDebugStatus>('/api/system/usb-adb', { cache: 'no-store' }),
   setUSBADBDebug: (enabled: boolean) => request<USBADBDebugStatus>('/api/system/usb-adb', {
     method: 'PUT', body: JSON.stringify({ enabled }),
@@ -2257,7 +2257,7 @@ export const api = {
       headers: { 'X-OneKVM-Allow-Untrusted': String(allowUntrusted) },
       resultField: 'status',
     }),
-  getExtensions: () => request<ExtensionSummary[]>('/api/extensions'),
+  getExtensions: (signal?: AbortSignal) => request<ExtensionSummary[]>('/api/extensions', { signal }),
   getConsoleExtensions: () => consoleExtensions.get(serviceBaseUrl(), () => request<ConsoleExtension[]>('/api/extensions/console', { cache: 'no-store' })),
   getExtension,
   getExtensionLayout: (extension: ExtensionStatus) => {

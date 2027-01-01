@@ -18,7 +18,7 @@ export function matchesProcess(process: SystemProcess, query: string) {
 export function processTreeRows(
   processes: SystemProcess[],
   query: string,
-  expanded: ReadonlyMap<string, boolean>,
+  collapsed: ReadonlySet<string>,
 ): ProcessRow[] {
   const byPid = new Map(processes.map(process => [process.pid, process]))
   const parents = new Map<number, SystemProcess>()
@@ -59,7 +59,7 @@ export function processTreeRows(
     if (query && !included.has(process.pid)) continue
     const descendants = children.get(process.pid) ?? []
     const hasChildren = query ? descendants.some(child => included.has(child.pid)) : descendants.length > 0
-    const isExpanded = hasChildren && (query !== '' || (expanded.get(processKey(process)) ?? depth === 0))
+    const isExpanded = hasChildren && (query !== '' || !collapsed.has(processKey(process)))
     rows.push({ process, depth, hasChildren, expanded: isExpanded })
     if (isExpanded) {
       for (let index = descendants.length - 1; index >= 0; index--) {

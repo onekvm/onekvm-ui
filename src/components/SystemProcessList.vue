@@ -17,7 +17,7 @@ const loading = ref(false)
 const loadError = ref(false)
 const autoRefresh = ref(false)
 const view = ref<'list' | 'tree'>('list')
-const expanded = ref(new Map<string, boolean>())
+const collapsed = ref(new Set<string>())
 const target = ref<SystemProcess | null>(null)
 const terminating = ref(false)
 const page = ref(1)
@@ -28,7 +28,7 @@ let refreshing = false
 const search = computed(() => query.value.trim().toLowerCase())
 const matching = computed(() => processes.value.filter(process => matchesProcess(process, search.value)))
 const visible = computed(() => view.value === 'tree'
-  ? processTreeRows(processes.value, search.value, expanded.value)
+  ? processTreeRows(processes.value, search.value, collapsed.value)
   : matching.value.slice((page.value - 1) * pageSize, page.value * pageSize)
     .map(process => ({ process, depth: 0, hasChildren: false, expanded: false })))
 const confirmText = computed(() => {
@@ -46,9 +46,9 @@ async function refresh(quiet = false) {
   loading.value = !quiet
   try {
     processes.value = await api.getSystemProcesses(!quiet)
-    if (expanded.value.size) {
+    if (collapsed.value.size) {
       const current = new Set(processes.value.map(processKey))
-      for (const key of expanded.value.keys()) if (!current.has(key)) expanded.value.delete(key)
+      for (const key of collapsed.value) if (!current.has(key)) collapsed.value.delete(key)
     }
     loadError.value = false
   } catch {
@@ -114,10 +114,10 @@ watch(autoRefresh, (enabled, _, onCleanup) => {
         <tbody>
           <tr v-for="{ process, depth, hasChildren, expanded: isExpanded } in visible" :key="processKey(process)">
             <td>
-              <div class="process-name" :class="{ 'process-tree-name': view === 'tree' }" :style="{ '--process-depth': Math.min(depth, 5) }">
+              <div :class="{ 'process-tree-name': view === 'tree' }" :style="{ '--process-depth': depth }">
                 <button v-if="hasChildren && !search" type="button" class="process-tree-toggle" :aria-expanded="isExpanded"
                   :aria-label="`${t(`${key}.${isExpanded ? 'collapseChildren' : 'expandChildren'}`)} · ${process.name}`"
-                  @click="expanded.set(processKey(process), !isExpanded)">
+                  @click="isExpanded ? collapsed.add(processKey(process)) : collapsed.delete(processKey(process))">
                   <ChevronDown v-if="isExpanded" :size="16" aria-hidden="true" />
                   <ChevronRight v-else :size="16" aria-hidden="true" />
                 </button>
@@ -169,13 +169,18 @@ watch(autoRefresh, (enabled, _, onCleanup) => {
 .process-table th:last-child { width: 98px; }
 .process-table th:nth-child(2), .process-table td:nth-child(2) { text-align: right; }
 .process-table strong { white-space: normal; overflow-wrap: anywhere; }
-.process-name { display: flex; align-items: flex-start; }
-.process-tree-name { gap: 4px; padding-inline-start: calc(var(--process-depth) * 10px); }
-.process-identity { min-width: 0; }
-.process-tree-toggle { display: grid; flex: 0 0 24px; height: 24px; place-items: center; color: var(--muted-foreground); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.process-tree-name {
+  display: grid;
+  grid-template-columns: 24px minmax(8ch, 1fr);
+  column-gap: 4px;
+  padding-inline-start: calc(var(--process-depth) * 20px);
+}
+.process-tree-name .process-identity { grid-column: 2; }
+.process-tree-toggle { display: grid; height: 24px; place-items: center; color: var(--muted-foreground); background: none; border: 0; border-radius: 4px; cursor: pointer; }
 .process-tree-toggle:hover { color: var(--foreground); background: var(--accent); }
 .process-tree-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.process-tree-scroll { max-height: 36rem; overflow-y: auto; }
+.process-tree-scroll { max-height: 36rem; overflow: auto; }
+.process-tree-scroll .process-table { table-layout: auto; }
 .process-tree-scroll th { position: sticky; top: 0; background: var(--card); z-index: 1; }
 .process-protection { color: var(--muted-foreground); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .process-section > footer { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); }
@@ -186,6 +191,7 @@ watch(autoRefresh, (enabled, _, onCleanup) => {
   .process-table th:first-child { width: 35%; }
   .process-table th:last-child { width: 89px; }
   .process-table td:nth-child(3) { white-space: normal; }
-  .process-tree-name { padding-inline-start: calc(var(--process-depth) * 6px); }
+  .process-tree-scroll :is(th, td) { padding-inline: 4px; }
+  .process-tree-name { column-gap: 0; padding-inline-start: calc(var(--process-depth) * 8px); }
 }
 </style>

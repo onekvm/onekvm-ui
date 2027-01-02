@@ -27,7 +27,7 @@ History 路由回退。
 ## 环境要求
 
 - Node.js 22.6 或更高版本
-- pnpm 9 或更高版本
+- pnpm 10
 - 使用 API 功能时需要兼容的 OneKVM Core
 
 ## 本地开发

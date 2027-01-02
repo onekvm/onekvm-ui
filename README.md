@@ -37,7 +37,7 @@ fallback rules.
 ## Requirements
 
 - Node.js 22.6 or newer
-- pnpm 9 or newer
+- pnpm 10
 - A compatible OneKVM Core instance for API-backed features
 
 ## Development
